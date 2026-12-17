@@ -1,0 +1,27 @@
+appId: com.getitrent.qcinspector
+productName: QC Inspector
+directories:
+  output: release
+files:
+  - dist/**
+  - dist-electron/**
+  - package.json
+asarUnpack:
+  - dist-electron/powershell/**    # powershell.exe must read the scripts from disk
+  - node_modules/better-sqlite3/**
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+  # Code signing (open decision #6) is configured in Phase 9.
+  # Building on a Mac: skip rcedit (needs wine). Build on Windows to get version info in the .exe.
+  signAndEditExecutable: false
+nsis:
+  oneClick: false
+  perMachine: true
+  allowToChangeInstallationDirectory: true
+  artifactName: QC-Inspector-Setup-${version}.${ext}
+portable:
+  artifactName: QC-Inspector-Portable-${version}.${ext}
