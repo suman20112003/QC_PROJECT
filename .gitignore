@@ -5,5 +5,4 @@ release/
 .test-out/
 *.log
 .DS_Store
-CLAUDE.md
 erp/
