@@ -37,8 +37,11 @@ const RULES: Record<string, (r: HardwareReport, th: Th, category: string) => Omi
     const speed = mods.map((m) => m.configured_mhz || m.speed_mhz).find((x) => !!x);
     const slots = r.ram?.total_slots ? `${mods.length}/${r.ram.total_slots} slots` : `${mods.length} module(s)`;
     const detected = `${gb(totalMb)} GB · ${slots}${speed ? ` · ${speed} MHz` : ''}`;
-    if (min === null) return ev('PASS', detected, null, r.ram);
-    return ev(gb(totalMb) >= min - 0.25 ? 'PASS' : 'FAIL', detected, `>= ${min} GB`, r.ram);
+    const sizeOk = min === null || gb(totalMb) >= min - 0.25;
+    if (!sizeOk) return ev('FAIL', detected, `>= ${min} GB`, r.ram);
+    // With a memory test configured, RAM is decided by the diagnostics run.
+    if (n(th.memtest_mb) !== null) return ev('PENDING', detected, min === null ? null : `>= ${min} GB`, r.ram, 'Run diagnostics: memory write/verify test');
+    return ev('PASS', detected, min === null ? null : `>= ${min} GB`, r.ram);
   },
 
   SSD(r) {

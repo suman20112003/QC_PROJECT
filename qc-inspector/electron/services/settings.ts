@@ -40,7 +40,11 @@ const FileSchema = z.object({
   serverUrl: z.string().url().optional(),
   ssdTestMb: z.number().int().min(64).max(4096).optional(),
   company: z.string().max(60).optional(),
+  labelPrinter: z.string().max(200).nullable().optional(),
+  reportPrinter: z.string().max(200).nullable().optional(),
+  labelSize: z.enum(['50x25', '50x30', '60x40', '100x50']).optional(),
 }).passthrough();
+export const LABEL_SIZES = ['50x25', '50x30', '60x40', '100x50'] as const;
 export const SSD_SIZES = [128, 256, 512, 1024];
 
 function settingsPath(): string {
@@ -76,7 +80,10 @@ export function loadSettings(): Settings {
     portable: Boolean(process.env.PORTABLE_EXECUTABLE_DIR) || folderNextToExe() !== null,
     settingsPath: settingsPath(),
     ssdTestMb: f.ssdTestMb ?? 256,
-    company: f.company?.trim() || 'GetItRent',
+    company: f.company?.trim() && f.company.trim() !== 'GetItRent' ? f.company.trim() : 'Get It Rent',
+    labelPrinter: f.labelPrinter ?? null,
+    reportPrinter: f.reportPrinter ?? null,
+    labelSize: f.labelSize ?? '50x25',
     reportsDir: join(app.getPath('documents'), 'QC Reports'),
     dataDir: dataDir(),
   };
@@ -94,4 +101,10 @@ export function saveServerUrl(raw: string): Settings {
 export function saveSsdTestMb(mb: number): Settings {
   if (!SSD_SIZES.includes(mb)) throw new Error('Choose 128, 256, 512 or 1024 MB');
   return save({ ssdTestMb: mb });
+}
+
+/** Printers chosen in Settings (null = ask with the Windows print dialog). */
+export function savePrinters(p: { labelPrinter: string | null; reportPrinter: string | null; labelSize: (typeof LABEL_SIZES)[number] }): Settings {
+  if (!LABEL_SIZES.includes(p.labelSize)) throw new Error('Unknown label size');
+  return save({ labelPrinter: p.labelPrinter || null, reportPrinter: p.reportPrinter || null, labelSize: p.labelSize });
 }

@@ -1,7 +1,7 @@
 // The ONLY bridge between the UI and the system. Each function maps to one
 // fixed IPC channel; the UI cannot send arbitrary channels or commands.
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
-import type { DiagProgress, QcBridge, QueueState, User } from '../shared/types';
+import type { DiagProgress, DisplayInfo, QcBridge, QueueState, UsbEvent, User } from '../shared/types';
 
 const api: QcBridge = {
   appInfo: () => ipcRenderer.invoke('app:info'),
@@ -30,11 +30,30 @@ const api: QcBridge = {
     return () => { ipcRenderer.removeListener('diag:progress', h); };
   },
 
+  watchUsb: (on) => ipcRenderer.invoke('usb:watch', on === true),
+  onUsbEvent: (cb) => {
+    const h = (_e: IpcRendererEvent, p: UsbEvent) => cb(p);
+    ipcRenderer.on('usb:event', h);
+    return () => { ipcRenderer.removeListener('usb:event', h); };
+  },
+  listDisplays: () => ipcRenderer.invoke('displays:list'),
+  onDisplaysChanged: (cb) => {
+    const h = (_e: IpcRendererEvent, p: DisplayInfo[]) => cb(p);
+    ipcRenderer.on('displays:changed', h);
+    return () => { ipcRenderer.removeListener('displays:changed', h); };
+  },
+
   submitSession: (uuid, input) => ipcRenderer.invoke('session:submit', String(uuid), input),
   approveSession: (uuid, decision, remarks) => ipcRenderer.invoke('session:approve', String(uuid), String(decision), remarks === undefined ? undefined : String(remarks)),
   listSessions: (f) => ipcRenderer.invoke('sessions:list', f),
 
   openFingerprintSettings: () => ipcRenderer.invoke('open:fingerprintSettings'),
+  attachPhoto: (uuid, dataUrl, meta) => ipcRenderer.invoke('attach:photo', String(uuid), dataUrl, meta),
+  attachFile: (uuid, meta) => ipcRenderer.invoke('attach:file', String(uuid), meta),
+  reportPrint: (uuid) => ipcRenderer.invoke('report:print', String(uuid)),
+  listPrinters: () => ipcRenderer.invoke('printers:list'),
+  setPrinters: (p) => ipcRenderer.invoke('settings:setPrinters', p),
+  testPrint: (which) => ipcRenderer.invoke('printer:test', which),
   reportPdf: (uuid) => ipcRenderer.invoke('report:pdf', String(uuid)),
   printLabel: (uuid) => ipcRenderer.invoke('report:label', String(uuid)),
   exportExcel: (f) => ipcRenderer.invoke('export:excel', f),

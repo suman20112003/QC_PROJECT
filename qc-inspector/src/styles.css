@@ -197,3 +197,5 @@ table.t td.c, table.t th.c { text-align: center; }
 .kv dd { margin: 0; }
 .setting-row { display: flex; justify-content: space-between; align-items: center; padding: 7px 0; border-bottom: 1px solid #edf1f6; }
 .setting-row:last-child { border-bottom: none; }
+
+.modal-back { position: fixed; inset: 0; background: rgba(15, 42, 74, .55); display: flex; align-items: center; justify-content: center; z-index: 50; }

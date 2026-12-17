@@ -58,6 +58,7 @@ export interface SessionDetail {
   plan: PlanItem[];
   hardware: Record<string, unknown> | null;
   results: ResultRow[];
+  attachments?: AttachmentRow[];
   preview: Preview;
 }
 
@@ -144,7 +145,19 @@ export interface SubmitResult { final: Preview | null; needs_approval: boolean; 
 
 export interface QueueState { pending: number; failed: number; online: boolean; lastError: string | null }
 
-export interface Settings { serverUrl: string; portable: boolean; settingsPath: string; ssdTestMb: number; reportsDir: string; company: string; dataDir: string }
+export type LabelSize = '50x25' | '50x30' | '60x40' | '100x50';
+export interface Settings {
+  serverUrl: string; portable: boolean; settingsPath: string; ssdTestMb: number; reportsDir: string; company: string; dataDir: string;
+  /** null = show the Windows print dialog */
+  labelPrinter: string | null; reportPrinter: string | null; labelSize: LabelSize;
+}
+export interface AttachmentRow {
+  id: number; file_type: string; file_name: string; mime_type: string; size_bytes: number | null; note: string | null;
+  parameter_code: string | null; uploaded_at: string; uploaded_by: string | null; queued?: boolean;
+}
+export interface UsbEvent { type: 'in' | 'out'; drive: string; at: number }
+export interface DisplayInfo { id: number; internal: boolean; primary: boolean; label: string; width: number; height: number; hz: number }
+export interface PrinterInfo { name: string; displayName: string; isDefault: boolean }
 
 /** Every bridge call resolves to this — the UI never sees thrown errors. */
 export type Res<T> = { ok: true; data: T } | { ok: false; error: string; offline?: boolean; status?: number; details?: unknown };
@@ -177,6 +190,11 @@ export interface QcBridge {
   runDiagnostics(sessionUuid: string, codes?: string[]): Promise<Res<DiagRunResult>>;
   stopDiagnostics(): Promise<void>;
   onDiagProgress(cb: (p: DiagProgress) => void): () => void;
+  /** Desktop tests: USB stick plug-in events and connected monitors. */
+  watchUsb(on: boolean): Promise<Res<null>>;
+  onUsbEvent(cb: (e: UsbEvent) => void): () => void;
+  listDisplays(): Promise<Res<DisplayInfo[]>>;
+  onDisplaysChanged(cb: (d: DisplayInfo[]) => void): () => void;
 
   /** Phase 7 */
   submitSession(sessionUuid: string, input: { doa?: boolean; remarks?: string }): Promise<Res<SubmitResult>>;
@@ -185,6 +203,12 @@ export interface QcBridge {
 
   /** Phase 8: files go to Documents\QC Reports and are opened. */
   openFingerprintSettings(): Promise<Res<null>>;
+  attachPhoto(sessionUuid: string, jpegDataUrl: string, meta: { parameter?: string; note?: string }): Promise<Res<{ queued: boolean }>>;
+  attachFile(sessionUuid: string, meta: { parameter?: string; note?: string }): Promise<Res<{ count: number; queued: boolean }>>;
+  reportPrint(sessionUuid: string): Promise<Res<{ path: string }>>;
+  listPrinters(): Promise<Res<PrinterInfo[]>>;
+  setPrinters(p: { labelPrinter: string | null; reportPrinter: string | null; labelSize: LabelSize }): Promise<Res<Settings>>;
+  testPrint(which: 'label' | 'report'): Promise<Res<{ path: string }>>;
   reportPdf(sessionUuid: string): Promise<Res<{ path: string }>>;
   printLabel(sessionUuid: string): Promise<Res<{ path: string }>>;
   exportExcel(f: HistoryFilter): Promise<Res<{ path: string }>>;

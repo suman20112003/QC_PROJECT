@@ -2,11 +2,22 @@
 // PDFs are rendered from HTML in a hidden, script-free window (Chromium's printToPDF),
 // which gives the same look as the app and needs no font files.
 import { BrowserWindow, app } from 'electron';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import QRCode from 'qrcode';
 import ExcelJS from 'exceljs';
-import type { HistoryRow, PlanItem, ResultRow, SessionDetail } from '../../shared/types';
+import type { HistoryRow, LabelSize, PlanItem, ResultRow, SessionDetail } from '../../shared/types';
+
+let logoCache: string | null | undefined;
+/** Get It Rent logo (dist/logo.png, copied from public/ by Vite) as a data URL, or null. */
+export function logoDataUrl(): string | null {
+  if (logoCache === undefined) {
+    const p = join(app.getAppPath(), 'dist', 'logo.png');
+    logoCache = existsSync(p) ? `data:image/png;base64,${readFileSync(p).toString('base64')}` : null;
+  }
+  return logoCache;
+}
+export const LABEL_MM: Record<LabelSize, [number, number]> = { '50x25': [50, 25], '50x30': [50, 30], '60x40': [60, 40], '100x50': [100, 50] };
 
 export function reportsDir(): string {
   const dir = join(app.getPath('documents'), 'QC Reports');
@@ -66,7 +77,7 @@ function short(r: ResultRow | undefined): string {
   return (r.detected_value ?? '').split(' · ').slice(0, 2).join(' · ') || '—';
 }
 
-export async function sessionReportPdf(d: SessionDetail, company: string): Promise<string> {
+export async function sessionReportHtml(d: SessionDetail, company: string): Promise<string> {
   const s = d.session;
   const h = hw(d);
   const by = new Map(d.results.map((r) => [r.parameter, r]));
@@ -84,8 +95,8 @@ export async function sessionReportPdf(d: SessionDetail, company: string): Promi
   h1{font-size:17pt;margin:0;color:#0f2a4a}.muted{color:#5f6b7a;font-size:9pt}.grid td{border:none;padding:3px 6px}
   .final{margin:10px 0;padding:8px;text-align:center;font-weight:800;font-size:14pt;border-radius:6px;background:${finalBg}}
   .foot{display:flex;justify-content:space-between;border-top:1px solid #cfd8e3;margin-top:14px;padding-top:6px}</style></head><body>
-  <div class="top"><div><h1>${esc(company)} · Hardware QC Report</h1>
-  <div class="muted">Session ${esc(sessionNo(s.id, s.started_at))} · ${esc(fmtDate(s.submitted_at ?? s.started_at))} · ${esc(s.qc_type.replace('_', ' '))}</div></div>
+  <div class="top"><div style="display:flex;gap:12px;align-items:center">${logoDataUrl() ? `<img src="${logoDataUrl()}" style="height:44px;border-radius:5px">` : ''}<div><h1>Hardware QC Report</h1><div style="font-weight:700;color:#0f2a4a">${esc(company)}</div>
+  <div class="muted">Session ${esc(sessionNo(s.id, s.started_at))} · ${esc(fmtDate(s.submitted_at ?? s.started_at))} · ${esc(s.qc_type.replace('_', ' '))}</div></div></div>
   <img src="${qr}" style="width:70px;height:70px"></div>
   <table class="grid" style="margin-top:8px">
   <tr><td><b>Asset</b> ${esc(s.asset_code ?? '—')}</td><td><b>Model</b> ${esc(h.model)}</td><td><b>Serial</b> ${esc(h.serial)}</td></tr>
@@ -96,26 +107,36 @@ export async function sessionReportPdf(d: SessionDetail, company: string): Promi
   ${s.remarks ? `<p><b>Remarks:</b> ${esc(s.remarks)}</p>` : ''}
   <div class="foot"><span>Tested by: ${esc(s.technician ?? '—')}</span>
   <span>${s.approved_at ? `Approved by: ${esc(s.approver ?? '—')} · ${esc(fmtDate(s.approved_at))}` : s.submitted_at ? 'Awaiting approval' : 'Not submitted'}</span></div>
+  <div class="muted" style="text-align:center;margin-top:10px">${esc(company)} · QC Inspector</div>
   </body></html>`;
-  const pdf = await htmlToPdf(html, 'A4');
+  return html;
+}
+
+export async function sessionReportPdf(d: SessionDetail, company: string): Promise<string> {
+  const s = d.session;
+  const pdf = await htmlToPdf(await sessionReportHtml(d, company), 'A4');
   const path = join(reportsDir(), `${safeName(s.asset_code ?? 'asset')}_${safeName(sessionNo(s.id, s.started_at))}_${stamp()}.pdf`);
   writeFileSync(path, pdf);
   return path;
 }
 
-/** 50 × 25 mm QR sticker: asset, result, date. */
-export async function labelHtml(d: SessionDetail): Promise<string> {
+/** QR sticker (default 50 × 25 mm): company, asset, result, date. Text scales with the label height. */
+export async function labelHtml(d: SessionDetail, size: LabelSize = '50x25', company = 'Get It Rent'): Promise<string> {
   const s = d.session;
-  const qr = await QRCode.toDataURL(`QC|${s.session_uuid}|${s.asset_code ?? ''}|${s.status}`, { margin: 0, width: 200 });
+  const [w, h] = LABEL_MM[size];
+  const k = h / 25; // 1 for the standard label
+  const qr = await QRCode.toDataURL(`QC|${s.session_uuid}|${s.asset_code ?? ''}|${s.status}`, { margin: 0, width: 300 });
   return `<!doctype html><html><head><meta charset="utf-8"><style>
-  @page{size:50mm 25mm;margin:0}body{margin:0;width:50mm;height:25mm;font-family:Arial,sans-serif;display:flex;align-items:center;gap:2mm;padding:1.5mm}
-  img{width:21mm;height:21mm}b{font-size:11pt;display:block}span{font-size:7pt;display:block;line-height:1.3}</style></head><body>
-  <img src="${qr}"><div><b>${esc(s.asset_code ?? '')}</b><span>QC: <b style="display:inline;font-size:9pt">${esc(s.status)}</b></span>
+  @page{size:${w}mm ${h}mm;margin:0}*{box-sizing:border-box}body{margin:0;width:${w}mm;height:${h}mm;font-family:Arial,sans-serif;display:flex;align-items:center;gap:${2 * k}mm;padding:${1.5 * k}mm;overflow:hidden}
+  img{width:${h - 4 * k}mm;height:${h - 4 * k}mm}b{font-size:${11 * k}pt;display:block}span{font-size:${7 * k}pt;display:block;line-height:1.3}
+  .co{font-size:${6 * k}pt;font-weight:700;letter-spacing:.2px}</style></head><body>
+  <img src="${qr}"><div><span class="co">${esc(company)}</span><b>${esc(s.asset_code ?? '')}</b><span>QC: <b style="display:inline;font-size:${9 * k}pt">${esc(s.status)}</b></span>
   <span>${esc(new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }))}</span><span>${esc(sessionNo(s.id, s.started_at))}</span></div></body></html>`;
 }
 
-export async function labelPdf(d: SessionDetail): Promise<string> {
-  const pdf = await htmlToPdf(await labelHtml(d), { width: 50000, height: 25000 } as never);
+export async function labelPdf(d: SessionDetail, size: LabelSize = '50x25', company = 'Get It Rent'): Promise<string> {
+  const [w, h] = LABEL_MM[size];
+  const pdf = await htmlToPdf(await labelHtml(d, size, company), { width: w * 1000, height: h * 1000 } as never);
   const path = join(reportsDir(), `label_${safeName(d.session.asset_code ?? 'asset')}_${stamp()}.pdf`);
   writeFileSync(path, pdf);
   return path;
@@ -125,7 +146,7 @@ export async function historyPdf(rows: HistoryRow[], title: string): Promise<str
   const body = rows.map((r) => `<tr><td>${esc(sessionNo(r.id, r.started_at))}</td><td>${esc(r.asset_code)}</td><td>${esc(r.model ?? '')}</td>
     <td>${esc(r.technician)}</td><td>${esc(fmtDate(r.started_at))}</td><td>${TAG(r.status)}</td><td>${esc(r.failed_items ?? '')}</td><td>${esc(r.approver ?? '—')}</td></tr>`).join('');
   const html = `<!doctype html><html><head><meta charset="utf-8"><style>${BASE_CSS}@page{size:A4 landscape;margin:12mm}h1{font-size:15pt;color:#0f2a4a}</style></head><body>
-  <h1>${esc(title)}</h1><p style="color:#5f6b7a">${rows.length} session(s) · printed ${esc(fmtDate(new Date().toISOString()))}</p>
+  <div style="display:flex;gap:12px;align-items:center">${logoDataUrl() ? `<img src="${logoDataUrl()}" style="height:38px;border-radius:5px">` : ''}<h1>${esc(title)}</h1></div><p style="color:#5f6b7a">${rows.length} session(s) · printed ${esc(fmtDate(new Date().toISOString()))}</p>
   <table><tr><th>Session</th><th>Asset</th><th>Model</th><th>Technician</th><th>Date</th><th>Result</th><th>Failed items</th><th>Approved</th></tr>${body}</table></body></html>`;
   const pdf = await htmlToPdf(html, 'A4', true);
   const path = join(reportsDir(), `qc_history_${stamp()}.pdf`);

@@ -1,7 +1,7 @@
 // Phase 5: advanced diagnostics that take time (stress, disk speed, SMART, connectivity).
 // Runners do the work; the eval* functions are pure so they can be unit-tested.
 import { Worker } from 'node:worker_threads';
-import { availableParallelism, tmpdir } from 'node:os';
+import { availableParallelism, freemem, tmpdir } from 'node:os';
 import { closeSync, constants, fsyncSync, openSync, readSync, unlinkSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Evaluation, HardwareReport, ResultStatus } from '../../shared/types';
@@ -222,4 +222,115 @@ export function evalWifi(base: Evaluation | undefined, health: HealthReport | nu
   }
   if (nets === 0 && !connected) return ev('WIFI', 'PENDING', detected, 'Networks visible', result, 'No Wi-Fi networks seen: check the antenna / try near an access point');
   return ev('WIFI', 'PASS', detected, base.expected_value, result);
+}
+
+// ------------------------------------------------------------------ RAM write/verify test
+
+// Each worker fills its block with fixed patterns and an address pattern, then reads it back.
+// A bad memory cell shows up as a value that differs from what was written.
+const MEM_WORKER = `
+const { parentPort, workerData } = require('node:worker_threads');
+const words = (workerData.mb * 1024 * 1024) / 4;
+let a;
+try { a = new Uint32Array(words); } catch (e) { parentPort.postMessage({ type: 'nomem' }); process.exit(0); }
+const patterns = [0x00000000, 0xFFFFFFFF, 0x55555555, 0xAAAAAAAA, -1];
+let errors = 0, firstBad = null;
+for (let p = 0; p < patterns.length; p++) {
+  const v = patterns[p];
+  if (v === -1) { for (let i = 0; i < words; i++) a[i] = (i * 2654435761) >>> 0; }
+  else a.fill(v >>> 0);
+  for (let i = 0; i < words; i++) {
+    const want = v === -1 ? (i * 2654435761) >>> 0 : v >>> 0;
+    if (a[i] !== want) { errors++; if (firstBad === null) firstBad = i * 4; }
+  }
+  parentPort.postMessage({ type: 'pass', errors });
+}
+parentPort.postMessage({ type: 'done', errors, firstBad });
+`;
+
+export interface MemTestResult { tested_mb: number; requested_mb: number; errors: number; passes: number; seconds: number; aborted: boolean }
+
+export async function runMemTest(requestedMb: number, onProgress: Progress, abort: Abort): Promise<MemTestResult> {
+  const started = Date.now();
+  // Never take more than 60 % of the free memory: Windows must keep running.
+  const freeMb = Math.floor(freemem() / 1024 / 1024);
+  const totalMb = Math.max(64, Math.min(requestedMb, Math.floor(freeMb * 0.6)));
+  const workersN = Math.max(1, Math.min(4, availableParallelism()));
+  const perMb = Math.max(16, Math.floor(totalMb / workersN));
+  const PASSES = 5;
+  let passesDone = 0; let errors = 0; let tested = 0;
+  const workers = Array.from({ length: workersN }, () => new Worker(MEM_WORKER, { eval: true, workerData: { mb: perMb }, resourceLimits: { maxOldGenerationSizeMb: perMb + 64 } }));
+  await Promise.all(workers.map((w) => new Promise<void>((resolve) => {
+    let ok = true;
+    w.on('message', (m: { type: string; errors?: number }) => {
+      if (m.type === 'nomem') ok = false;
+      if (m.type === 'pass') { passesDone++; onProgress(passesDone / (PASSES * workersN), `${totalMb} MB · pattern ${Math.min(PASSES, Math.ceil(passesDone / workersN))}/${PASSES} · ${errors + (m.errors ?? 0)} errors`); }
+      if (m.type === 'done') { errors += m.errors ?? 0; if (ok) tested += perMb; }
+    });
+    const timer = setInterval(() => { if (abort.aborted) void w.terminate(); }, 300);
+    const end = () => { clearInterval(timer); resolve(); };
+    w.on('exit', end); w.on('error', end);
+  })));
+  return { tested_mb: tested, requested_mb: requestedMb, errors, passes: PASSES, seconds: Math.round((Date.now() - started) / 1000), aborted: abort.aborted };
+}
+
+/** Combines the RAM size check from the hardware scan with the write/verify test. */
+export function evalRam(detect: Evaluation | undefined, m: MemTestResult): Evaluation {
+  const base = detect?.detected_value ?? 'RAM';
+  const txt = `${base} · memory test ${m.tested_mb} MB, ${m.errors} error${m.errors === 1 ? '' : 's'}`;
+  const result = { detect: detect?.result ?? null, memtest: m };
+  if (m.errors > 0) return ev('RAM', 'FAIL', txt, 'No memory errors', result, 'Memory errors found: replace or re-seat the RAM module and test again.');
+  if (m.tested_mb === 0) return ev('RAM', detect?.status === 'FAIL' ? 'FAIL' : 'PENDING', `${base} · memory test could not run`, null, result, 'Not enough free memory for the test: close other programs and run again.');
+  return ev('RAM', detect?.status === 'FAIL' ? 'FAIL' : 'PASS', txt, detect?.expected_value ?? null, result,
+    'Tests the memory Windows can give the app; a full MemTest86 boot test checks all of it.');
+}
+
+// ------------------------------------------------------------------ battery charging
+
+export interface PowerState { present: boolean; ac_online: boolean | null; charging: boolean | null; charge_rate_mw: number | null; charge_pct: number | null }
+export interface ChargeResult { first: PowerState; last: PowerState; waited_s: number }
+
+async function readPower(): Promise<PowerState> {
+  if (!powershellSupported()) {
+    const fake = (globalThis as { __qcFakePower?: PowerState }).__qcFakePower;
+    return fake ?? { present: true, ac_online: true, charging: true, charge_rate_mw: 24000, charge_pct: 81 };
+  }
+  const r = (await runScript('power')) as Partial<PowerState>;
+  return { present: !!r.present, ac_online: r.ac_online ?? null, charging: r.charging ?? null, charge_rate_mw: n(r.charge_rate_mw), charge_pct: n(r.charge_pct) };
+}
+
+/** Reads the charger state; when on AC but not clearly charging, watches the charge % for up to 60 s. */
+export async function runChargeTest(onProgress: Progress, abort: Abort, watchSeconds = 60): Promise<ChargeResult> {
+  onProgress(0.05, 'Reading charger state…');
+  const first = await readPower();
+  let last = first;
+  const clearlyCharging = first.charging === true || (first.charge_rate_mw ?? 0) > 0;
+  if (first.present && first.ac_online && !clearlyCharging && (first.charge_pct ?? 100) < 95) {
+    const t0 = Date.now();
+    while (!abort.aborted && Date.now() - t0 < watchSeconds * 1000) {
+      await new Promise((r) => setTimeout(r, 10000));
+      last = await readPower();
+      onProgress(0.1 + 0.9 * ((Date.now() - t0) / (watchSeconds * 1000)), `Watching the charge level: ${last.charge_pct ?? '?'} %`);
+      if (last.charging || (last.charge_pct ?? 0) > (first.charge_pct ?? 0)) break;
+    }
+    return { first, last, waited_s: Math.round((Date.now() - t0) / 1000) };
+  }
+  return { first, last, waited_s: 0 };
+}
+
+export function evalCharging(r: ChargeResult, th: Th, category: string): Evaluation {
+  const fullPct = n(th.full_pct) ?? 95;
+  const { first, last } = r;
+  const pct = last.charge_pct ?? first.charge_pct;
+  const pctTxt = pct !== null ? `${pct} %` : '? %';
+  if (!first.present) return category === 'LAPTOP' ? ev('CHARGING', 'FAIL', 'No battery detected', 'Battery charges', r) : ev('CHARGING', 'NA', 'No battery (desktop)', null, r);
+  if (!first.ac_online && !last.ac_online) return ev('CHARGING', 'PENDING', `Charger not connected · ${pctTxt}`, 'Charging on AC', r, 'Plug in the charger and run diagnostics again.');
+  const rate = last.charge_rate_mw ?? first.charge_rate_mw;
+  if (last.charging || first.charging || (rate ?? 0) > 0) return ev('CHARGING', 'PASS', `Charging · ${pctTxt}${rate ? ` · ${(rate / 1000).toFixed(1)} W` : ''}`, 'Charging on AC', r);
+  if ((last.charge_pct ?? 0) > (first.charge_pct ?? 0)) return ev('CHARGING', 'PASS', `Charge rose ${first.charge_pct} → ${last.charge_pct} %`, 'Charging on AC', r);
+  if (pct !== null && pct >= fullPct) return ev('CHARGING', 'PASS', `On AC · battery full (${pctTxt})`, 'Charging on AC', r);
+  // Many laptops stop at 60–80 % on purpose (battery-care mode in BIOS / vendor app): let the technician decide.
+  if (pct !== null && pct >= 50) return ev('CHARGING', 'PENDING', `On AC but not charging · ${pctTxt}`, 'Charging on AC', r,
+    'May be a battery-care charge limit (BIOS / HP, Lenovo, Dell app). Check it, then decide on the Summary step.');
+  return ev('CHARGING', 'FAIL', `On AC but not charging · ${pctTxt} after ${r.waited_s}s`, 'Charging on AC', r, 'Check the charger, the charging port and the battery.');
 }

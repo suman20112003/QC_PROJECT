@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { QueueState, Settings, User } from '../../shared/types';
+import type { LabelSize, PrinterInfo, QueueState, Settings, User } from '../../shared/types';
 import { qc } from '../qc';
 
 interface Props { user: User; version: string; queue: QueueState; onQueue: (q: QueueState) => void; onLogout: () => void }
@@ -48,14 +48,7 @@ export function SettingsPage({ user, version, queue, onQueue, onLogout }: Props)
             </div>
           </section>
         )}
-        {isSup && (
-          <section className="card">
-            <h3>Printers</h3>
-            <div className="setting-row"><span>Label printer</span><span className="muted">Chosen in the Windows print dialog · 50 × 25 mm</span></div>
-            <div className="setting-row"><span>Report printer</span><span className="muted">Open the PDF report and print (A4)</span></div>
-            <p className="muted small">Tip: set the label printer&apos;s paper size to 50 × 25 mm once in Windows printer settings.</p>
-          </section>
-        )}
+        {isSup && s && <PrinterCard s={s} onSaved={(x) => { setS(x); setMsg({ kind: 'ok', text: 'Printers saved.' }); }} onError={(t) => setMsg({ kind: 'error', text: t })} />}
         {isAdmin && s && (
           <section className="card">
             <h3>Diagnostics</h3>
@@ -73,7 +66,7 @@ export function SettingsPage({ user, version, queue, onQueue, onLogout }: Props)
           <section className="card">
             <h3>Reports</h3>
             <div className="setting-row"><span>Save folder</span><span className="strong mono small">{s.reportsDir}</span></div>
-            <div className="setting-row"><span>Company name</span><span className="strong">{s.company}</span></div>
+            <div className="setting-row"><span>Company</span><span className="strong">{s.company}</span></div>
             <div className="setting-row"><span>Data folder</span><span className="mono small">{s.dataDir}</span></div>
             <button className="btn sm" onClick={() => void qc.openReportsFolder()}>Open reports folder</button>
           </section>
@@ -94,5 +87,52 @@ export function SettingsPage({ user, version, queue, onQueue, onLogout }: Props)
         </section>
       </div>
     </div>
+  );
+}
+
+const SIZES: { v: LabelSize; t: string }[] = [
+  { v: '50x25', t: '50 × 25 mm' }, { v: '50x30', t: '50 × 30 mm' }, { v: '60x40', t: '60 × 40 mm' }, { v: '100x50', t: '100 × 50 mm' },
+];
+
+/** Label and report printer. "Ask every time" opens the Windows print dialog. */
+function PrinterCard({ s, onSaved, onError }: { s: Settings; onSaved: (s: Settings) => void; onError: (t: string) => void }) {
+  const [printers, setPrinters] = useState<PrinterInfo[] | null>(null);
+  const [label, setLabel] = useState(s.labelPrinter ?? '');
+  const [report, setReport] = useState(s.reportPrinter ?? '');
+  const [size, setSize] = useState<LabelSize>(s.labelSize);
+  const load = () => void qc.listPrinters().then((r) => (r.ok ? setPrinters(r.data) : onError(r.error)));
+  useEffect(load, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const dirty = label !== (s.labelPrinter ?? '') || report !== (s.reportPrinter ?? '') || size !== s.labelSize;
+  const missing = (n: string) => !!n && !!printers && !printers.some((p) => p.name === n);
+  const pick = (value: string, set: (v: string) => void) => (
+    <select value={value} onChange={(e) => set(e.target.value)} style={{ width: 230 }}>
+      <option value="">Ask every time (print dialog)</option>
+      {printers?.map((p) => <option key={p.name} value={p.name}>{p.displayName}{p.isDefault ? ' (default)' : ''}</option>)}
+      {missing(value) && <option value={value}>{value} (not connected)</option>}
+    </select>
+  );
+  const save = async () => {
+    const r = await qc.setPrinters({ labelPrinter: label || null, reportPrinter: report || null, labelSize: size });
+    if (r.ok) onSaved(r.data); else onError(r.error);
+  };
+  const test = async (which: 'label' | 'report') => { const r = await qc.testPrint(which); if (!r.ok) onError(r.error); };
+  return (
+    <section className="card">
+      <h3>Printers</h3>
+      <div className="setting-row"><span>Label printer</span>{pick(label, setLabel)}</div>
+      <div className="setting-row"><span>Label size</span>
+        <select value={size} onChange={(e) => setSize(e.target.value as LabelSize)} style={{ width: 230 }}>{SIZES.map((x) => <option key={x.v} value={x.v}>{x.t}</option>)}</select>
+      </div>
+      <div className="setting-row"><span>Report printer (A4)</span>{pick(report, setReport)}</div>
+      {printers && printers.length === 0 && <p className="muted small">No printers found in Windows. Add the printer in Windows settings, then refresh.</p>}
+      <div className="row" style={{ marginTop: 8 }}>
+        <button className="btn sm" onClick={load}>Refresh list</button>
+        <button className="btn sm outline" disabled={dirty} onClick={() => void test('label')}>Test label</button>
+        <button className="btn sm outline" disabled={dirty} onClick={() => void test('report')}>Test report</button>
+        <span className="spacer" />
+        <button className="btn sm primary" disabled={!dirty} onClick={() => void save()}>Save</button>
+      </div>
+      <p className="muted small">With a printer chosen, labels and reports print straight away without the dialog.</p>
+    </section>
   );
 }

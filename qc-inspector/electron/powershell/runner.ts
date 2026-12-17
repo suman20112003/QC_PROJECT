@@ -9,6 +9,7 @@ const SCRIPTS = {
   hardware: { file: 'hardware.ps1', timeoutMs: 90000 }, // battery report + licensing can take a while
   health: { file: 'health.ps1', timeoutMs: 60000 },     // SMART counters + Wi-Fi networks
   thermal: { file: 'thermal.ps1', timeoutMs: 15000 },   // polled during the CPU stress test
+  power: { file: 'power.ps1', timeoutMs: 20000 },       // charger + charging state
 } as const;
 
 export type ScriptName = keyof typeof SCRIPTS;

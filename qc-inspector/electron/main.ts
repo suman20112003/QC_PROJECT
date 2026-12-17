@@ -1,5 +1,6 @@
-import { app, BrowserWindow, dialog, ipcMain, shell, session, type IpcMainInvokeEvent } from 'electron';
-import { copyFileSync } from 'node:fs';
+import { app, BrowserWindow, dialog, ipcMain, nativeImage, screen, shell, session, type IpcMainInvokeEvent } from 'electron';
+import { copyFileSync, existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { basename, extname } from 'node:path';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
@@ -7,9 +8,9 @@ import type { DiagProgress, Evaluation, HardwareReport, HistoryRow, Master, Plan
 import { createApi } from './services/api';
 import { OfflineQueue } from './services/offlineQueue';
 import { OfflineAuth, planKey } from './services/offlineAuth';
-import { dataDir, loadSettings, saveServerUrl, saveSsdTestMb } from './services/settings';
-import { evalCpu, evalSsd, evalWifi, readHealth, runCpuStress, runDiskSpeed, type Abort, type HealthReport } from './diagnostics/advanced';
-import { historyExcel, historyPdf, labelHtml, reportsDir, sessionReportPdf } from './reports/reports';
+import { LABEL_SIZES, dataDir, loadSettings, savePrinters, saveServerUrl, saveSsdTestMb } from './services/settings';
+import { evalCharging, evalCpu, evalRam, evalSsd, evalWifi, readHealth, runChargeTest, runCpuStress, runDiskSpeed, runMemTest, type Abort, type HealthReport } from './diagnostics/advanced';
+import { LABEL_MM, historyExcel, historyPdf, labelHtml, reportsDir, sessionReportHtml, sessionReportPdf } from './reports/reports';
 import { logger } from './services/logger';
 import { detectIdentity } from './diagnostics/identity';
 import { scanHardware } from './diagnostics/hardware';
@@ -35,6 +36,20 @@ let offline: OfflineAuth;
 /** Offline login only: the password stays in memory (never on disk) so we can log in again when internet returns. */
 let reconnect: { username: string; password: string } | null = null;
 const OFFLINE_MSG = 'Working offline: results are saved on this PC and sync when internet returns';
+
+let usbTimer: NodeJS.Timeout | null = null;
+/** Drive letters (Windows) or mounted volumes (other systems, for testing). */
+function listDrives(): string[] {
+  if (process.platform === 'win32') return 'DEFGHIJKLMNOPQRSTUVWXYZ'.split('').filter((l) => existsSync(`${l}:\\`));
+  try { return readdirSync('/Volumes'); } catch { return []; }
+}
+function displayList() {
+  const primary = screen.getPrimaryDisplay().id;
+  return screen.getAllDisplays().map((d) => ({
+    id: d.id, internal: d.internal, primary: d.id === primary, label: d.label || (d.internal ? 'Built-in screen' : 'External monitor'),
+    width: Math.round(d.size.width * d.scaleFactor), height: Math.round(d.size.height * d.scaleFactor), hz: Math.round(d.displayFrequency || 0),
+  }));
+}
 
 function send(channel: string, payload?: unknown) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
@@ -135,6 +150,46 @@ const HistoryIn = z.object({
   pending_approval: z.boolean().optional(),
 });
 let diagAbort: Abort | null = null;
+const AttachMeta = z.object({ parameter: z.string().regex(/^[A-Z_]{2,40}$/).optional(), note: z.string().trim().max(255).optional() });
+
+/** Photos: max 1600 px and JPEG, so uploads stay small (≈ 300 KB). Returns null when it is not an image. */
+function shrinkImage(buf: Buffer): Buffer | null {
+  const img = nativeImage.createFromBuffer(buf);
+  if (img.isEmpty()) return null;
+  const { width, height } = img.getSize();
+  const k = Math.min(1, 1600 / Math.max(width, height));
+  return (k < 1 ? img.resize({ width: Math.round(width * k), height: Math.round(height * k), quality: 'good' }) : img).toJPEG(80);
+}
+
+async function uploadAttachment(uuid: string, fileName: string, data: Buffer, meta: { parameter?: string; note?: string }) {
+  const attUuid = crypto.randomUUID();
+  const body = { attachment_uuid: attUuid, file_name: fileName, data_base64: data.toString('base64'), ...meta };
+  const r = await sendOrQueue(uuid, `att:${attUuid}`, `/sessions/${uuid}/attachments`, body, 'POST');
+  if (r.ok) {
+    const s = sessionCache.get(uuid);
+    if (s) s.attachments = [...(s.attachments ?? []), { id: 0, file_type: fileName.endsWith('.pdf') ? 'OTHER' : 'PHOTO', file_name: fileName, mime_type: fileName.endsWith('.pdf') ? 'application/pdf' : 'image/jpeg',
+      size_bytes: data.length, note: meta.note ?? null, parameter_code: meta.parameter ?? null, uploaded_at: new Date().toISOString(), uploaded_by: api.currentUser?.name ?? null, queued: r.data.queued }];
+  }
+  return r;
+}
+
+/**
+ * Print HTML in a hidden, script-free window. With a saved printer that still exists, it prints
+ * silently to it; otherwise the Windows print dialog opens.
+ */
+async function printHtml(html: string, printer: string | null, pageSize: Electron.WebContentsPrintOptions['pageSize']): Promise<Res<{ path: string }>> {
+  const w = new BrowserWindow({ show: false, webPreferences: { javascript: false, sandbox: true } });
+  try {
+    await w.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+    const known = printer ? (await w.webContents.getPrintersAsync()).some((p) => p.name === printer) : false;
+    if (printer && !known) logger.warn(`[print] printer "${printer}" not found, showing the dialog`);
+    const res = await new Promise<{ ok: boolean; why: string }>((resolve) =>
+      w.webContents.print({ silent: known, deviceName: known ? printer! : undefined, printBackground: true, pageSize, margins: { marginType: 'none' } },
+        (ok, why) => resolve({ ok, why })));
+    if (!res.ok && res.why !== 'cancelled') return bad(`Printing failed: ${res.why}`);
+    return { ok: true, data: { path: '' } };
+  } finally { w.destroy(); }
+}
 /** Open a created file for the user (not during automated dev tests). */
 const openFile = (p: string) => { if (!app.isPackaged && process.env.QC_USER_DATA) return; void shell.openPath(p); };
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -286,9 +341,10 @@ function registerIpc() {
     const report = (s.hardware as { raw_json?: HardwareReport } | null)?.raw_json;
     if (!report || typeof report !== 'object') return bad('Scan the hardware first');
     const inPlan = new Map(s.plan.map((p) => [p.code, p]));
-    const wanted = (Array.isArray(codes) ? codes.filter((c): c is string => typeof c === 'string') : ['CPU', 'SSD', 'WIFI'])
-      .filter((c) => ['CPU', 'SSD', 'WIFI'].includes(c) && inPlan.has(c));
-    const LABEL: Record<string, string> = { CPU: 'CPU stress test', SSD: 'Disk SMART + read/write speed', WIFI: 'Wi-Fi + network connectivity' };
+    const ORDER = ['CPU', 'RAM', 'SSD', 'CHARGING', 'WIFI'];
+    const asked = Array.isArray(codes) ? codes.filter((c): c is string => typeof c === 'string') : ORDER;
+    const wanted = ORDER.filter((c) => asked.includes(c) && inPlan.has(c));
+    const LABEL: Record<string, string> = { CPU: 'CPU stress test', RAM: 'Memory write/verify test', SSD: 'Disk SMART + read/write speed', CHARGING: 'Battery charging', WIFI: 'Wi-Fi + network connectivity' };
     const emit = (p: DiagProgress) => send('diag:progress', p);
     for (const c of wanted) emit({ code: c, label: LABEL[c], state: 'queued', progress: 0, text: 'Queued' });
 
@@ -313,6 +369,13 @@ function registerIpc() {
             const secs = Math.min(1800, Math.max(10, Number(th.stress_seconds) || 60));
             const r = await runCpuStress(secs, prog, abort);
             if (!r.aborted) e = evalCpu(r, th, report.cpu?.[0]?.name ?? null);
+          } else if (code === 'RAM') {
+            const mb = Math.min(8192, Math.max(64, Number(th.memtest_mb) || 1024));
+            const m = await runMemTest(mb, prog, abort);
+            if (!m.aborted) e = evalRam(evaluate(report, [inPlan.get('RAM')!], s.session.category)[0], m);
+          } else if (code === 'CHARGING') {
+            const c = await runChargeTest(prog, abort);
+            if (!abort.aborted) e = evalCharging(c, th, s.session.category);
           } else if (code === 'SSD') {
             prog(0.02, 'Reading SMART health…');
             const h = await getHealth();
@@ -386,6 +449,57 @@ function registerIpc() {
   // Fingerprint test: Windows Hello settings, where the technician scans a finger. Fixed URI, no input.
   handle('open:fingerprintSettings', () => { if (process.platform === 'win32') void shell.openExternal('ms-settings:signinoptions-launchfingerprintenrollment'); return { ok: true, data: null }; });
 
+  // Photos and files for a session (stored on the ERP; queued when offline).
+  handle('attach:photo', async (uuid: string, dataUrl: unknown, meta: unknown) => {
+    if (!UUID_RE.test(uuid)) return bad('Invalid session');
+    const m = AttachMeta.safeParse(meta ?? {});
+    if (!m.success) return bad('Invalid note');
+    if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/jpeg;base64,')) return bad('Invalid photo');
+    const jpeg = shrinkImage(Buffer.from(dataUrl.slice(23), 'base64'));
+    if (!jpeg) return bad('Invalid photo');
+    return uploadAttachment(uuid, `photo_${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '')}.jpg`, jpeg, m.data);
+  });
+  handle('attach:file', async (uuid: string, meta: unknown) => {
+    if (!UUID_RE.test(uuid)) return bad('Invalid session');
+    const m = AttachMeta.safeParse(meta ?? {});
+    if (!m.success) return bad('Invalid note');
+    const pick = await dialog.showOpenDialog(win!, {
+      title: 'Attach photos or PDF', properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'Photos and PDF', extensions: ['jpg', 'jpeg', 'png', 'pdf'] }],
+    });
+    if (pick.canceled || pick.filePaths.length === 0) return { ok: true, data: { count: 0, queued: false } };
+    let count = 0; let queued = false;
+    for (const f of pick.filePaths.slice(0, 10)) {
+      if (statSync(f).size > 30 * 1024 * 1024) return bad(`${basename(f)} is too big`);
+      const raw = readFileSync(f);
+      const isPdf = raw.subarray(0, 5).toString('latin1') === '%PDF-';
+      const data = isPdf ? raw : shrinkImage(raw);
+      if (!data) return bad(`${basename(f)} is not a JPEG, PNG or PDF file`);
+      if (data.length > 8 * 1024 * 1024) return bad(`${basename(f)} is larger than 8 MB`);
+      const name = isPdf ? basename(f) : basename(f, extname(f)) + '.jpg';
+      const r = await uploadAttachment(uuid, name, data, m.data);
+      if (!r.ok) return r;
+      count++; queued ||= r.data.queued;
+    }
+    return { ok: true, data: { count, queued } };
+  });
+
+  // Desktop tests. USB ports: watch for a USB stick being plugged in (a new drive letter appears).
+  handle('usb:watch', (on: unknown) => {
+    if (usbTimer) { clearInterval(usbTimer); usbTimer = null; }
+    if (on !== true) return { ok: true, data: null };
+    let known = listDrives();
+    usbTimer = setInterval(() => {
+      const now = listDrives();
+      for (const d of now) if (!known.includes(d)) send('usb:event', { type: 'in', drive: d, at: Date.now() });
+      for (const d of known) if (!now.includes(d)) send('usb:event', { type: 'out', drive: d, at: Date.now() });
+      known = now;
+    }, 1000);
+    return { ok: true, data: null };
+  });
+  // Display outputs: the monitors Windows sees right now; changes arrive on 'displays:changed'.
+  handle('displays:list', () => ({ ok: true, data: displayList() }));
+
   handle('report:pdf', async (uuid: string) => {
     if (!UUID_RE.test(uuid)) return bad('Invalid session');
     const got = await openSession(uuid, true);
@@ -400,15 +514,35 @@ function registerIpc() {
     if (!UUID_RE.test(uuid)) return bad('Invalid session');
     const got = await openSession(uuid, true);
     if (!got.ok) return got;
-    const w = new BrowserWindow({ show: false, webPreferences: { javascript: false, sandbox: true } });
-    try {
-      await w.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(await labelHtml(got.data))}`);
-      const res = await new Promise<{ ok: boolean; why: string }>((resolve) =>
-        w.webContents.print({ silent: false, printBackground: true, pageSize: { width: 50000, height: 25000 }, margins: { marginType: 'none' } },
-          (ok, why) => resolve({ ok, why })));
-      if (!res.ok && res.why !== 'cancelled') return bad(`Printing failed: ${res.why}`);
-      return { ok: true, data: { path: '' } };
-    } finally { w.destroy(); }
+    const [w, h] = LABEL_MM[settings.labelSize];
+    return printHtml(await labelHtml(got.data, settings.labelSize, settings.company), settings.labelPrinter, { width: w * 1000, height: h * 1000 });
+  });
+  // A4 report straight to the chosen report printer (or the Windows print dialog).
+  handle('report:print', async (uuid: string) => {
+    if (!UUID_RE.test(uuid)) return bad('Invalid session');
+    const got = await openSession(uuid, true);
+    if (!got.ok) return got;
+    return printHtml(await sessionReportHtml(got.data, settings.company), settings.reportPrinter, 'A4');
+  });
+  handle('printers:list', async () => {
+    if (!win) return bad('No window');
+    const list = await win.webContents.getPrintersAsync();
+    return { ok: true, data: list.map((p) => ({ name: p.name, displayName: p.displayName || p.name, isDefault: Boolean((p as { isDefault?: boolean }).isDefault) })) };
+  });
+  handle('settings:setPrinters', (input: unknown) => {
+    if (!api.currentUser || !['SUPERVISOR', 'ADMIN'].includes(api.currentUser.role)) return bad('Only a supervisor or admin can change printers');
+    const p = z.object({
+      labelPrinter: z.string().max(200).nullable(), reportPrinter: z.string().max(200).nullable(), labelSize: z.enum(LABEL_SIZES),
+    }).safeParse(input);
+    if (!p.success) return bad('Invalid printer settings');
+    try { settings = savePrinters(p.data); return { ok: true, data: settings }; }
+    catch (e) { return bad((e as Error).message); }
+  });
+  handle('printer:test', async (which: unknown) => {
+    const printer = which === 'report' ? settings.reportPrinter : settings.labelPrinter;
+    const [w, h] = LABEL_MM[settings.labelSize];
+    const html = `<!doctype html><html><body style="font-family:Arial;margin:2mm"><b>${settings.company}</b><br>QC Inspector test print<br>${new Date().toLocaleString('en-GB')}</body></html>`;
+    return printHtml(html, printer, which === 'report' ? 'A4' : { width: w * 1000, height: h * 1000 });
   });
   handle('export:excel', async (f: unknown) => {
     const p = HistoryIn.safeParse(f ?? {});
@@ -604,6 +738,7 @@ function stripOk<T extends { ok?: unknown }>(d: T): Omit<T, 'ok'> {
 
 app.whenReady().then(() => {
   logger.info(`QC Inspector ${app.getVersion()} starting; data dir ${dataDir()}; server ${settings.serverUrl}`);
+  for (const ev of ['display-added', 'display-removed', 'display-metrics-changed'] as const) screen.on(ev as 'display-added', () => send('displays:changed', displayList()));
 
   // Content-Security-Policy for everything the window loads.
   session.defaultSession.webRequest.onHeadersReceived((details, cb) => {

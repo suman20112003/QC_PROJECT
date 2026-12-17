@@ -1,15 +1,16 @@
 # QC Inspector
 
-A Windows desktop app that QC technicians use to check laptops and desktops before purchase approval, delivery or rental. It runs on the machine being checked (from a USB stick, no install needed), reads that machine's hardware, runs diagnostics, guides the technician through manual tests and saves every result to the ERP.
+By **Get It Rent**. A Windows desktop app that QC technicians use to check laptops and desktops before purchase approval, delivery or rental. It runs on the machine being checked (from a USB stick, no install needed), reads that machine's hardware, runs diagnostics, guides the technician through manual tests and saves every result to the ERP.
 
 ## What it checks
 
 | Part | Level | What is checked |
 |---|---|---|
 | CPU | Auto | Model, cores, clock; stress test at 100% load with temperature watch |
-| RAM | Auto | Size, slots, speed against the ERP spec |
+| RAM | Auto | Size, slots, speed against the ERP spec; memory write/verify test |
 | SSD / HDD | Auto | Health, wear %, errors, read/write speed |
 | Battery | Auto | Health % (full charge vs design capacity), cycle count |
+| Battery charging | Auto | Charger connected and the battery actually charges |
 | GPU | Semi | Model, driver, 6-second rendering test |
 | Wi-Fi / Bluetooth / LAN | Auto | Adapters present and working, networks visible, ERP reachable |
 | Drivers | Auto | Devices with errors in Device Manager |
@@ -20,7 +21,16 @@ A Windows desktop app that QC technicians use to check laptops and desktops befo
 | Touch screen | Semi | Every area touched with a finger (N/A when the model has none) |
 | Fingerprint | Semi | Reader detected, finger recognised in Windows Hello (N/A when none) |
 | Camera / Speaker | Semi | Live preview; left/right tones |
-| Physical checklist | Manual | Body, hinges, ports |
+| Physical checklist | Manual | Body, hinges, ports (admins can add more items) |
+
+**Desktop extras**
+
+| Part | Level | What is checked |
+|---|---|---|
+| USB ports | Semi | A USB stick is plugged into every port; each plug-in is detected |
+| Display outputs | Semi | A monitor on every video port (HDMI / DP / VGA); the app lists what Windows sees |
+| Fans and power supply | Manual | All fans spin, no noise, PSU stable |
+| Front audio | Manual | Headphone and mic jacks |
 
 Limits (max CPU temperature, min battery health, max SSD wear and so on) are stored in the ERP database, so they can change without a new build.
 
@@ -41,7 +51,9 @@ FAIL and DOA results need supervisor approval.
 - **Purchase QC without an asset code**: a new purchase is checked under its serial number and linked to the asset automatically once the ERP creates it.
 - **Offline mode**: after one online login, technicians can work without internet for 7 days; results are sent when the connection returns.
 - **Portable**: put a `qc-inspector-data` folder next to the exe and all data stays on the USB stick.
-- **Reports**: PDF report with QR code, 50×25 mm label, QC history as Excel or PDF.
+- **Photos and files**: technicians take photos of damage with the laptop camera or attach photos / PDFs (for example the purchase invoice). They are stored on the ERP with the QC.
+- **Reports**: PDF report with the Get It Rent logo and a QR code, QR label (50×25, 50×30, 60×40 or 100×50 mm), QC history as Excel or PDF.
+- **Printers**: choose the label printer and the A4 report printer once in Settings; after that labels and reports print straight away.
 - **Roles**: technician, supervisor (approvals), admin (settings).
 
 ## How it is built
@@ -60,7 +72,7 @@ MariaDB / MySQL
 - Electron runs with `contextIsolation`, `sandbox` and no `nodeIntegration`; the login token stays in the main process.
 - PowerShell scripts are fixed in the app; no user text is ever run as a command.
 
-Tech: Electron 33, React 18, TypeScript, Vite, zod, better-sqlite3 (offline queue), ExcelJS, qrcode.
+Tech: Electron 33, React 18, TypeScript, Vite, zod, better-sqlite3 (offline queue), ExcelJS, qrcode, resedit (exe details).
 
 ## Project layout
 
@@ -80,7 +92,11 @@ HOW_IT_WORKS.md            end-to-end flow
 API.md                     ERP API reference
 ```
 
-The ERP side (PHP API and database migrations) lives in the ERP code base, not in this repository.
+The ERP side lives in the ERP code base, not in this repository:
+
+- the REST API used by the app (`api/qc/`),
+- the database migrations (001–007),
+- the **QC admin screens** at `erp.getitrent.com/qc/`: QC sessions with results and photos, supervisor approve / reject, test rules (which tests run, mandatory / critical, limits such as max CPU temperature or min battery health) and QC users and roles.
 
 ## Develop
 
@@ -105,7 +121,9 @@ cd qc-inspector
 npm run dist:win
 ```
 
-This makes `release/QC-Inspector-Portable-<version>.exe` (runs without install) and `release/QC-Inspector-Setup-<version>.exe` (installer). The exe is not code-signed yet, so Windows SmartScreen shows a warning on first run: click **More info → Run anyway**.
+This makes `release/QC-Inspector-Portable-<version>.exe` (runs without install) and `release/QC-Inspector-Setup-<version>.exe` (installer). The exe carries the Get It Rent company details and icon (written by `scripts/after-pack.cjs`). It is not code-signed yet, so Windows SmartScreen shows a warning on first run: click **More info → Run anyway**.
+
+The app icon is made from `build/icon.svg` with `npx electron scripts/make-icons.cjs`.
 
 ## Server address
 
@@ -117,5 +135,6 @@ The app connects to the ERP API set in **Settings → Server** (admin only after
 |---|---|
 | Database, ERP API, app shell, hardware detection | Done |
 | Diagnostics, manual tests, ERP save and approval, reports | Built, testing on Windows laptops |
+| ERP admin screens, photos, printer choice, RAM / charging / desktop tests | Built (v0.8.0), testing on Windows |
 | Code signing and auto-update | To do |
 | Validation on Dell / HP / Lenovo models and threshold tuning | To do |

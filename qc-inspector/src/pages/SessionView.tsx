@@ -3,8 +3,9 @@ import type { DiagProgress, Evaluation, HardwareReport, ResultInput, ResultRow, 
 import { qc } from '../qc';
 import { StatusTag } from '../components/StatusTag';
 import { HardwarePanel } from '../components/HardwarePanel';
-import { CameraTest, Checklist, DisplayTest, FingerprintTest, KeyboardTest, SpeakerTest, TouchpadTest, TouchscreenTest } from '../components/ManualTests';
+import { CameraTest, Checklist, DisplayOutTest, DisplayTest, FingerprintTest, KeyboardTest, SpeakerTest, TouchpadTest, TouchscreenTest, UsbPortsTest } from '../components/ManualTests';
 import { runGpuTest } from '../components/gpuTest';
+import { Attachments } from '../components/Attachments';
 
 export const STEPS = ['Asset', 'Hardware', 'Diagnostics', 'Manual tests', 'Summary'] as const;
 export type Step = (typeof STEPS)[number];
@@ -15,8 +16,8 @@ interface Props {
   setTitle: (t: string) => void; setStatus: (s: string) => void; setDoneSteps: (s: Step[]) => void;
 }
 
-const AUTO_DIAG = ['CPU', 'SSD', 'WIFI'];
-const MANUAL_UI = ['KEYBOARD', 'TOUCHPAD', 'DISPLAY', 'TOUCHSCREEN', 'CAMERA', 'SPEAKER', 'FINGERPRINT'];
+const AUTO_DIAG = ['CPU', 'RAM', 'SSD', 'CHARGING', 'WIFI'];
+const MANUAL_UI = ['KEYBOARD', 'TOUCHPAD', 'DISPLAY', 'TOUCHSCREEN', 'CAMERA', 'SPEAKER', 'FINGERPRINT', 'USB_PORTS', 'DISPLAY_OUT'];
 export const sessionNo = (id: number | string, started: string) => (Number(id) ? `QC-${started.slice(0, 4)}-${String(id).padStart(5, '0')}` : 'QC-(offline)');
 
 /** One QC session, shown as the five steps of the spec (8.4 – 8.8). */
@@ -132,7 +133,7 @@ export function SessionView({ uuid, step, user, onStep, onClose, setTitle, setSt
           onDone={(evals, queued) => { if (queued) { setQueuedMsg('ERP is offline: results are saved on this PC and will sync automatically.'); applyEvaluations(evals); } else void load(); }}
           setStatus={setStatus} onNext={() => onStep('Manual tests')} />
       )}
-      {step === 'Manual tests' && <ManualStep {...common} onNext={() => onStep('Summary')} />}
+      {step === 'Manual tests' && <ManualStep {...common} uuid={uuid} reload={load} onNext={() => onStep('Summary')} />}
       {step === 'Summary' && <SummaryStep {...common} uuid={uuid} user={user} reload={load} report={report} onQueued={setQueuedMsg} onClose={onClose} />}
     </div>
   );
@@ -277,9 +278,9 @@ function DiagnosticsStep({ data, byCode, uuid, report, submitted, autoStart, onS
 
   const LABEL: Record<string, string> = {
     CPU: `CPU stress (${Number(data.plan.find((p) => p.code === 'CPU')?.thresholds?.stress_seconds ?? 60)} s)`,
-    SSD: 'SSD SMART + read/write', WIFI: 'Wi-Fi connectivity', GPU: 'GPU rendering', RAM: 'RAM check', BATTERY: 'Battery report', DRIVERS: 'Drivers', LAN: 'LAN',
+    SSD: 'SSD SMART + read/write', WIFI: 'Wi-Fi connectivity', GPU: 'GPU rendering', RAM: 'RAM size + memory test', BATTERY: 'Battery health', CHARGING: 'Battery charging', DRIVERS: 'Drivers', LAN: 'LAN',
   };
-  const order = ['CPU', 'RAM', 'SSD', 'BATTERY', 'GPU', 'WIFI', 'LAN', 'DRIVERS'].filter((c) => inPlan.has(c));
+  const order = ['CPU', 'RAM', 'SSD', 'BATTERY', 'CHARGING', 'GPU', 'WIFI', 'LAN', 'DRIVERS'].filter((c) => inPlan.has(c));
   const rows: Row[] = order.map((c) => {
     const r = byCode.get(c);
     if (c === 'GPU' && gpu) return { code: c, label: LABEL[c], state: gpu.running ? 'running' : 'done', progress: gpu.progress, text: gpu.text, status: gpu.running ? undefined : r?.status };
@@ -298,7 +299,7 @@ function DiagnosticsStep({ data, byCode, uuid, report, submitted, autoStart, onS
       <div className="page-head">
         <h2>Automatic diagnostics</h2>
         <div className="row">
-          <span className="strong">Overall {overall} %</span>
+          <span className="strong" style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>Overall {overall} %</span>
           {running
             ? <button className="btn danger" onClick={() => void qc.stopDiagnostics()}>Stop</button>
             : <button className="btn primary" disabled={submitted || !report} onClick={() => void start()}>{Object.keys(live).length || overall === 100 ? 'Run again' : 'Start diagnostics'}</button>}
@@ -334,7 +335,7 @@ function DiagnosticsStep({ data, byCode, uuid, report, submitted, autoStart, onS
 
 // ------------------------------------------------------------------ 4. Manual tests (8.6 / 8.7)
 
-function ManualStep({ data, byCode, save, submitted, onNext }: Common & { onNext: () => void }) {
+function ManualStep({ data, byCode, save, submitted, uuid, reload, onNext }: Common & { uuid: string; reload: () => Promise<void>; onNext: () => void }) {
   const has = (c: string) => data.plan.some((p) => p.code === c);
   const checklist = data.plan.filter((p) => p.test_level === 'MANUAL' && !MANUAL_UI.includes(p.code));
   return (
@@ -353,8 +354,15 @@ function ManualStep({ data, byCode, save, submitted, onNext }: Common & { onNext
           {has('FINGERPRINT') && <FingerprintTest result={byCode.get('FINGERPRINT')} save={save} disabled={submitted} openSettings={() => void qc.openFingerprintSettings()} />}
         </div>
       )}
+      {(has('USB_PORTS') || has('DISPLAY_OUT')) && (
+        <div className="grid-3" style={{ marginBottom: 14 }}>
+          {has('USB_PORTS') && <UsbPortsTest result={byCode.get('USB_PORTS')} save={save} disabled={submitted} />}
+          {has('DISPLAY_OUT') && <DisplayOutTest result={byCode.get('DISPLAY_OUT')} save={save} disabled={submitted} />}
+        </div>
+      )}
       <Checklist items={checklist} results={byCode} save={save} disabled={submitted} />
       {checklist.length === 0 && <p className="muted small">No physical checklist items configured. An admin can add them in the ERP QC master (migration 005 adds body, hinges and ports).</p>}
+      <Attachments uuid={uuid} plan={data.plan} items={data.attachments ?? []} disabled={false} onChanged={() => void reload()} />
     </>
   );
 }
@@ -408,6 +416,7 @@ function SummaryStep({ data, byCode, save, submitted, uuid, user, reload, onQueu
     await reload();
   });
   const pdf = () => act('pdf', async () => { const r = await qc.reportPdf(uuid); setMsg(r.ok ? { kind: 'ok', text: `Saved ${r.data.path}` } : { kind: 'error', text: r.error }); });
+  const printReport = () => act('print', async () => { const r = await qc.reportPrint(uuid); if (!r.ok) setMsg({ kind: 'error', text: r.error }); });
   const label = () => act('label', async () => { const r = await qc.printLabel(uuid); if (!r.ok) setMsg({ kind: 'error', text: r.error }); });
 
   return (
@@ -454,6 +463,7 @@ function SummaryStep({ data, byCode, save, submitted, uuid, user, reload, onQueu
       </section>
       <p className="muted small" style={{ marginTop: -8 }}>★ critical: a FAIL here fails the whole QC.</p>
 
+      <Attachments uuid={uuid} plan={data.plan} items={data.attachments ?? []} disabled={false} onChanged={() => void reload()} />
       <section className="card">
         <label>Technician remarks
           <textarea rows={2} value={remarks} disabled={submitted} onChange={(e) => setRemarks(e.target.value)} placeholder="e.g. Unknown device: install chipset driver and re-test." />
@@ -463,6 +473,7 @@ function SummaryStep({ data, byCode, save, submitted, uuid, user, reload, onQueu
         {msg && <div className={`alert ${msg.kind}`}>{msg.text}</div>}
         <div className="row" style={{ marginTop: 10 }}>
           <button className="btn outline" disabled={!!busy} onClick={pdf}>{busy === 'pdf' ? 'Creating…' : 'PDF report'}</button>
+          <button className="btn outline" disabled={!!busy} onClick={printReport}>Print report</button>
           <button className="btn outline" disabled={!!busy} onClick={label}>Print label</button>
           <span className="spacer" />
           {!submitted && <button className="btn grey" disabled={!!busy} onClick={onClose} title="Everything is already saved; come back any time from New QC">Save draft</button>}

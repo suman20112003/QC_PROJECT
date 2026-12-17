@@ -1,5 +1,7 @@
 appId: com.getitrent.qcinspector
 productName: QC Inspector
+copyright: © 2026 Get It Rent
+afterPack: scripts/after-pack.cjs
 directories:
   output: release
 files:
@@ -17,11 +19,16 @@ win:
       arch: [x64]
   # Code signing (open decision #6) is configured in Phase 9.
   # Building on a Mac: skip rcedit (needs wine). Build on Windows to get version info in the .exe.
-  signAndEditExecutable: false
+  signAndEditExecutable: false   # scripts/after-pack.cjs writes company details + icon instead
+  icon: build/icon.ico
+  publisherName: Get It Rent
 nsis:
   oneClick: false
   perMachine: true
   allowToChangeInstallationDirectory: true
   artifactName: QC-Inspector-Setup-${version}.${ext}
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  shortcutName: QC Inspector
 portable:
   artifactName: QC-Inspector-Portable-${version}.${ext}

@@ -53,8 +53,9 @@ export function LoginPage({ version, server, notice, onLogin, onServerChange }: 
         <div className="wbar">QC Inspector</div>
         <div className="login-body">
           <div className="login-left">
+            <img src="./logo.png" alt="Get It Rent" style={{ width: 170, borderRadius: 8, marginBottom: 16 }} />
             <h1>QC Inspector</h1>
-            <div className="sub">Hardware Quality Control</div>
+            <div className="sub">Hardware Quality Control · Get It Rent</div>
             <div className="meta">
               {online === null ? 'Checking ERP connection…'
                 : online ? <>Connected to ERP: {host} <span className="dot" /></>

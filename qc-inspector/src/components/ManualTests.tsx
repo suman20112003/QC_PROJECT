@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import type { PlanItem, ResultInput, ResultRow } from '../../shared/types';
+import type { DisplayInfo, PlanItem, ResultInput, ResultRow, UsbEvent } from '../../shared/types';
+import { qc } from '../qc';
 import { StatusTag } from './StatusTag';
 
 export type Save = (code: string, input: ResultInput) => Promise<void>;
@@ -432,6 +433,79 @@ export function FingerprintTest({ result, save, disabled, openSettings }: { resu
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ desktop: USB ports
+
+/** Plug one USB stick into each port in turn; every plug-in is detected and counted. */
+export function UsbPortsTest({ result, save, disabled }: { result?: ResultRow; save: Save; disabled: boolean }) {
+  const [on, setOn] = useState(false);
+  const [events, setEvents] = useState<UsbEvent[]>([]);
+  const [ports, setPorts] = useState('');
+  useEffect(() => {
+    if (!on) return;
+    void qc.watchUsb(true);
+    const off = qc.onUsbEvent((e) => setEvents((x) => [...x, e]));
+    return () => { off(); void qc.watchUsb(false); };
+  }, [on]);
+  const plugged = events.filter((e) => e.type === 'in').length;
+  const want = Number(ports) || 0;
+  return (
+    <div className="card" style={{ marginBottom: 0 }}>
+      <h3>USB ports {result && <StatusTag status={result.status} />}</h3>
+      <div className="muted small">Start, then plug a USB stick into every USB port one by one (front and back). Each plug-in is counted.</div>
+      <div className="row" style={{ marginTop: 8 }}>
+        {!on ? <button className="btn primary" disabled={disabled} onClick={() => { setEvents([]); setOn(true); }}>Start USB test</button>
+          : <button className="btn" onClick={() => setOn(false)}>Stop</button>}
+        <span className="strong">{plugged} port{plugged === 1 ? '' : 's'} detected</span>
+      </div>
+      {on && <div className="small" style={{ marginTop: 4 }}>{events.length === 0 ? 'Waiting for a USB stick…' : events.slice(-4).map((e, i) => <div key={i}>{e.type === 'in' ? '✔ plugged in' : '○ removed'} · drive {e.drive}</div>)}</div>}
+      <div className="row" style={{ marginTop: 8 }}>
+        <span className="small" style={{ display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>USB ports on this PC <input aria-label="USB ports on this PC"  type="number" min={1} max={20} value={ports} onChange={(e) => setPorts(e.target.value)} style={{ width: 70 }} /></span>
+      </div>
+      <div className="decide">
+        <FailWithRemark disabled={disabled} placeholder="Which port does not work? e.g. rear port 3"
+          onFail={(r) => { setOn(false); void save('USB_PORTS', { status: 'FAIL', detected_value: `${plugged}/${want || '?'} ports work · ${r}`.slice(0, 255), remarks: r, result: { plugged, ports: want } }); }} />
+        <button className="btn sm success" disabled={disabled || want < 1 || plugged < want} title={plugged < want ? 'Plug the stick into every port first' : ''}
+          onClick={() => { setOn(false); void save('USB_PORTS', { status: 'PASS', detected_value: `All ${want} USB ports work`, expected_value: 'Every port detects a USB stick', result: { plugged, ports: want } }); }}>Pass</button>
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ desktop: display outputs
+
+/** Connect a monitor to each video port (HDMI / DisplayPort / VGA / DVI); the app lists what Windows sees. */
+export function DisplayOutTest({ result, save, disabled }: { result?: ResultRow; save: Save; disabled: boolean }) {
+  const [displays, setDisplays] = useState<DisplayInfo[]>([]);
+  const [seen, setSeen] = useState<string[]>([]);
+  const [ports, setPorts] = useState('');
+  useEffect(() => {
+    const add = (d: DisplayInfo[]) => { setDisplays(d); setSeen((s) => [...new Set([...s, ...d.map((x) => `${x.label} ${x.width}×${x.height}`)])]); };
+    void qc.listDisplays().then((r) => r.ok && add(r.data));
+    return qc.onDisplaysChanged(add);
+  }, []);
+  const want = Number(ports) || 0;
+  return (
+    <div className="card" style={{ marginBottom: 0 }}>
+      <h3>Display outputs {result && <StatusTag status={result.status} />}</h3>
+      <div className="muted small">Connect a monitor to each video port in turn. Every port must show a picture.</div>
+      <div className="small" style={{ marginTop: 6 }}>
+        <b>Connected now:</b> {displays.map((d) => `${d.label} (${d.width}×${d.height}${d.hz ? ` ${d.hz} Hz` : ''})`).join(', ') || 'none'}
+        <br /><b>Seen during the test:</b> {seen.length}
+      </div>
+      <div className="row" style={{ marginTop: 8 }}>
+        <span className="small" style={{ display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>Video ports on this PC <input aria-label="Video ports on this PC"  type="number" min={1} max={8} value={ports} onChange={(e) => setPorts(e.target.value)} style={{ width: 70 }} /></span>
+      </div>
+      <div className="small" style={{ marginTop: 4 }}>Picture on every port?</div>
+      <div className="decide">
+        <FailWithRemark label="No" disabled={disabled} placeholder="Which port has no picture? e.g. HDMI"
+          onFail={(r) => void save('DISPLAY_OUT', { status: 'FAIL', detected_value: `No picture: ${r}`.slice(0, 255), remarks: r, result: { seen, ports: want } })} />
+        <button className="btn sm success" disabled={disabled || want < 1 || displays.length === 0}
+          onClick={() => void save('DISPLAY_OUT', { status: 'PASS', detected_value: `All ${want} video port${want === 1 ? '' : 's'} show a picture`, expected_value: 'Picture on every port', result: { seen, ports: want } })}>Yes</button>
+      </div>
     </div>
   );
 }
