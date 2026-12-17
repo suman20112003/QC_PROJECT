@@ -1,0 +1,437 @@
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import type { PlanItem, ResultInput, ResultRow } from '../../shared/types';
+import { StatusTag } from './StatusTag';
+
+export type Save = (code: string, input: ResultInput) => Promise<void>;
+
+// ------------------------------------------------------------------ 8.6 keyboard
+
+type K = [code: string, label: string, grow?: number];
+const LAYOUT: K[][] = [
+  [['Escape', 'Esc'], ['F1', 'F1'], ['F2', 'F2'], ['F3', 'F3'], ['F4', 'F4'], ['F5', 'F5'], ['F6', 'F6'], ['F7', 'F7'], ['F8', 'F8'], ['F9', 'F9'], ['F10', 'F10'], ['F11', 'F11'], ['F12', 'F12'], ['Delete', 'Del']],
+  [['Backquote', '`'], ['Digit1', '1'], ['Digit2', '2'], ['Digit3', '3'], ['Digit4', '4'], ['Digit5', '5'], ['Digit6', '6'], ['Digit7', '7'], ['Digit8', '8'], ['Digit9', '9'], ['Digit0', '0'], ['Minus', '-'], ['Equal', '='], ['Backspace', 'Bksp', 2]],
+  [['Tab', 'Tab', 1.5], ['KeyQ', 'Q'], ['KeyW', 'W'], ['KeyE', 'E'], ['KeyR', 'R'], ['KeyT', 'T'], ['KeyY', 'Y'], ['KeyU', 'U'], ['KeyI', 'I'], ['KeyO', 'O'], ['KeyP', 'P'], ['BracketLeft', '['], ['BracketRight', ']'], ['Backslash', '\\', 1.5]],
+  [['CapsLock', 'Caps', 1.8], ['KeyA', 'A'], ['KeyS', 'S'], ['KeyD', 'D'], ['KeyF', 'F'], ['KeyG', 'G'], ['KeyH', 'H'], ['KeyJ', 'J'], ['KeyK', 'K'], ['KeyL', 'L'], ['Semicolon', ';'], ['Quote', "'"], ['Enter', 'Enter', 2.2]],
+  [['ShiftLeft', 'Shift', 2.4], ['KeyZ', 'Z'], ['KeyX', 'X'], ['KeyC', 'C'], ['KeyV', 'V'], ['KeyB', 'B'], ['KeyN', 'N'], ['KeyM', 'M'], ['Comma', ','], ['Period', '.'], ['Slash', '/'], ['ShiftRight', 'Shift', 2.6]],
+  [['ControlLeft', 'Ctrl', 1.2], ['Fn', 'Fn'], ['MetaLeft', 'Win'], ['AltLeft', 'Alt'], ['Space', 'Space', 6], ['AltRight', 'Alt'], ['ControlRight', 'Ctrl', 1.2], ['ArrowLeft', '◀'], ['ArrowUp', '▲'], ['ArrowDown', '▼'], ['ArrowRight', '▶']],
+];
+// Fn never reaches Windows, so it cannot be tested from software.
+const NOT_TESTABLE = new Set(['Fn']);
+const ALL = LAYOUT.flat().map((k) => k[0]).filter((c) => !NOT_TESTABLE.has(c));
+
+export function KeyboardTest({ result, save, disabled }: { result?: ResultRow; save: Save; disabled: boolean }) {
+  const [pressed, setPressed] = useState<Set<string>>(new Set());
+  const [bad, setBad] = useState<Set<string>>(new Set());
+  const [last, setLast] = useState<string | null>(null);
+  const [active, setActive] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [fnLock, setFnLock] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+
+  const onKey = (e: ReactKeyboardEvent) => {
+    e.preventDefault(); // Tab, Space, F-keys etc. must not act on the app while testing
+    const code = e.code === 'MetaRight' ? 'MetaLeft' : e.code;
+    // Fn lock on: the F-row sends volume/brightness/media keys instead of F1-F12.
+    if (/^(Audio|Media|Brightness|Launch|BrowserHome|Browser)/.test(code) || /^(Audio|Media|Brightness|Launch)/.test(e.key)) setFnLock(true);
+    setLast(code);
+    setPressed((p) => (p.has(code) ? p : new Set(p).add(code)));
+  };
+  const toggleBad = (code: string) => setBad((b) => { const n = new Set(b); if (n.has(code)) n.delete(code); else n.add(code); return n; });
+
+  const done = ALL.filter((c) => pressed.has(c)).length;
+  const allPressed = done === ALL.length;
+  const badLabels = [...bad].map((c) => LAYOUT.flat().find((k) => k[0] === c)?.[1] ?? c);
+
+  const mark = async (status: 'PASS' | 'FAIL') => {
+    setBusy(true);
+    const missing = ALL.filter((c) => !pressed.has(c)).map((c) => LAYOUT.flat().find((k) => k[0] === c)?.[1] ?? c);
+    await save('KEYBOARD', {
+      status,
+      detected_value: status === 'PASS' ? `${done}/${ALL.length} keys` : `${done}/${ALL.length} keys${badLabels.length ? ` · faulty: ${badLabels.join(' ')}` : ''}${missing.length ? ` · not pressed: ${missing.slice(0, 12).join(' ')}` : ''}`,
+      expected_value: 'All keys',
+      result: { pressed: [...pressed], faulty: [...bad], not_testable: [...NOT_TESTABLE] },
+      remarks: badLabels.length ? `Faulty keys: ${badLabels.join(', ')}` : undefined,
+    });
+    setBusy(false);
+  };
+
+  return (
+    <section className="card">
+      <div className="row between">
+        <h3 style={{ margin: 0 }}>Keyboard: press every key {result && <StatusTag status={result.status} />}</h3>
+        <span className="strong">{done} / {ALL.length} keys</span>
+      </div>
+      <div ref={box} tabIndex={0} className="kb" onKeyDown={onKey} onFocus={() => setActive(true)} onBlur={() => setActive(false)}
+        style={{ outline: 'none', marginTop: 10, padding: 8, borderRadius: 8, background: active ? '#f7faff' : '#f8fafc', border: active ? '2px solid #1f6fe5' : '2px dashed #cfd8e3' }}
+        onClick={() => box.current?.focus()}>
+        {LAYOUT.map((row, i) => (
+          <div key={i} className="krow">
+            {row.map(([code, label, grow]) => (
+              <div key={code} title={NOT_TESTABLE.has(code) ? 'Cannot be read by Windows: check by hand' : 'Right-click to mark faulty'}
+                onClick={() => { if (/^F\d+$/.test(code) && !NOT_TESTABLE.has(code)) setPressed((p) => new Set(p).add(code)); }}
+                onContextMenu={(e) => { e.preventDefault(); if (!NOT_TESTABLE.has(code)) toggleBad(code); }}
+                className={`key ${NOT_TESTABLE.has(code) ? 'na' : bad.has(code) ? 'bad' : pressed.has(code) ? 'on' : ''} ${last === code ? 'last' : ''}`}
+                style={{ flex: grow ?? 1 }}>{label}</div>
+            ))}
+          </div>
+        ))}
+        {/* Always rendered (only hidden) so the buttons below never move while the box loses focus. */}
+        <div className="muted small" style={{ textAlign: 'center', visibility: active ? 'hidden' : 'visible' }}>Click here, then press every key. Right-click a key to mark it faulty.</div>
+      </div>
+      {fnLock && (
+        <div className="small" style={{ marginTop: 8, padding: '8px 10px', borderRadius: 6, background: '#fff4e0', color: '#7a4b00' }}>
+          <b>Fn lock is on:</b> F1–F12 are sending volume/brightness instead. Hold <b>Fn</b> while pressing each F-key,
+          or turn Fn lock off (HP / Dell: <b>Fn + Esc</b>; Lenovo: <b>Fn + Esc</b> or Fn Lock key). If a function works (volume changes,
+          brightness changes), you may click that F-key above to confirm it.
+        </div>
+      )}
+      <div className="row" style={{ marginTop: 10 }}>
+        <span className="legend"><span className="sw" style={{ background: '#c9f0d6', color: '#0b5d32' }}>green</span> pressed</span>
+        <span className="legend"><span className="sw" style={{ background: '#eef1f5' }}>white</span> not yet</span>
+        <span className="legend"><span className="sw" style={{ background: '#fce8e6', color: '#b3261e' }}>red</span> faulty</span>
+        <span className="spacer" />
+        <button className="btn" disabled={disabled} onClick={() => { setPressed(new Set()); setBad(new Set()); setLast(null); }}>Reset</button>
+        <button className="btn danger" disabled={disabled || busy} onClick={() => void mark('FAIL')}>Mark FAIL</button>
+        <button className="btn success" disabled={disabled || busy || !allPressed || bad.size > 0} onClick={() => void mark('PASS')}
+          title={allPressed ? '' : 'PASS is enabled only when every key has been pressed'}>Mark PASS</button>
+      </div>
+    </section>
+  );
+}
+
+/** Fail button that asks for a short remark inline (window.prompt does not exist in Electron). */
+function FailWithRemark({ disabled, placeholder, label = 'Fail', onFail }: { disabled: boolean; placeholder: string; label?: string; onFail: (remark: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState('');
+  if (!open) return <button className="btn sm danger" disabled={disabled} onClick={() => setOpen(true)}>{label}</button>;
+  return (
+    <span className="row" style={{ flex: 1 }}>
+      <input autoFocus value={text} placeholder={placeholder} onChange={(e) => setText(e.target.value)} style={{ padding: '3px 6px' }}
+        onKeyDown={(e) => { if (e.key === 'Enter' && text.trim()) { onFail(text.trim()); setOpen(false); } }} />
+      <button className="btn sm danger" disabled={!text.trim()} onClick={() => { onFail(text.trim()); setOpen(false); }}>Save</button>
+    </span>
+  );
+}
+
+// ------------------------------------------------------------------ 8.7 display
+
+const COLORS = ['#ffffff', '#000000', '#ff0000', '#00ff00', '#0000ff', '#808080'];
+
+export function DisplayTest({ result, save, disabled }: { result?: ResultRow; save: Save; disabled: boolean }) {
+  const [idx, setIdx] = useState<number | null>(null);
+  const [seen, setSeen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  const startFs = async () => {
+    setIdx(0);
+    setTimeout(() => { void ref.current?.requestFullscreen?.().catch(() => undefined); }, 0);
+  };
+  const stop = () => { setIdx(null); setSeen(true); if (document.fullscreenElement) void document.exitFullscreen(); };
+  const next = () => setIdx((i) => { if (i === null) return null; if (i + 1 >= COLORS.length) { stop(); return null; } return i + 1; });
+
+  useEffect(() => {
+    if (idx === null) return;
+    const k = (e: KeyboardEvent) => { e.preventDefault(); if (e.key === 'Escape') stop(); else next(); };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [idx]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <div className="card" style={{ marginBottom: 0 }}>
+      <h3>Display {result && <StatusTag status={result.status} />}</h3>
+      <div className="muted small">Full-screen colours; look for dead pixels, lines, bleeding</div>
+      <div className="swatches">{COLORS.slice(0, 5).map((c) => <span key={c} style={{ background: c }} />)}</div>
+      <button className="btn primary" disabled={disabled} onClick={() => void startFs()}>Start full screen</button>
+      {(seen || result) && (
+        <div className="decide">
+          <FailWithRemark disabled={disabled} placeholder="Dead pixels, lines, bleeding…" onFail={(r) => void save('DISPLAY', { status: 'FAIL', detected_value: `Defects: ${r}`.slice(0, 255), remarks: r })} />
+          <button className="btn sm success" disabled={disabled} onClick={() => void save('DISPLAY', { status: 'PASS', detected_value: 'No defects', expected_value: 'No defects' })}>Pass</button>
+        </div>
+      )}
+      {idx !== null && (
+        <div ref={ref} className="fullscreen-test" style={{ background: COLORS[idx] }} onClick={next}>
+          <span className="hint">{idx + 1}/{COLORS.length} · click or press a key for the next colour · Esc to stop</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ 8.7 camera
+
+export function CameraTest({ result, save, disabled }: { result?: ResultRow; save: Save; disabled: boolean }) {
+  const [stream, setStream] = useState<MediaStream | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [label, setLabel] = useState('');
+  const video = useRef<HTMLVideoElement>(null);
+
+  const start = async () => {
+    setErr(null);
+    try {
+      const s = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      setStream(s);
+      setLabel(s.getVideoTracks()[0]?.label ?? 'Camera');
+    } catch (e) {
+      setErr((e as Error).name === 'NotFoundError' ? 'No camera found' : `Camera error: ${(e as Error).message}`);
+    }
+  };
+  useEffect(() => { if (video.current && stream) video.current.srcObject = stream; }, [stream]);
+  useEffect(() => () => stream?.getTracks().forEach((t) => t.stop()), [stream]);
+  const finish = async (status: 'PASS' | 'FAIL') => {
+    await save('CAMERA', { status, detected_value: status === 'PASS' ? `${label || 'Camera'} · image OK` : err ?? `${label || 'Camera'} · bad image`, expected_value: 'Clear image' });
+    stream?.getTracks().forEach((t) => t.stop());
+    setStream(null);
+  };
+
+  return (
+    <div className="card" style={{ marginBottom: 0 }}>
+      <h3>Camera {result && <StatusTag status={result.status} />}</h3>
+      <div className="muted small">Live preview from detected camera</div>
+      <div className="cam" style={{ marginTop: 8 }}>
+        {stream ? <video ref={video} autoPlay muted playsInline /> : <span>{err ?? '● live preview'}</span>}
+      </div>
+      <div className="decide">
+        {!stream && <button className="btn sm primary" disabled={disabled} onClick={() => void start()}>Start preview</button>}
+        <button className="btn sm danger" disabled={disabled || (!stream && !err)} onClick={() => void finish('FAIL')}>Fail</button>
+        <button className="btn sm success" disabled={disabled || !stream} onClick={() => void finish('PASS')}>Pass</button>
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ 8.7 speaker
+
+export function SpeakerTest({ result, save, disabled }: { result?: ResultRow; save: Save; disabled: boolean }) {
+  const [played, setPlayed] = useState<Set<string>>(new Set());
+  const ctx = useRef<AudioContext | null>(null);
+  useEffect(() => () => { void ctx.current?.close(); }, []);
+
+  const play = (side: 'Left' | 'Right' | 'Both') => {
+    ctx.current ??= new AudioContext();
+    const c = ctx.current;
+    const osc = c.createOscillator();
+    const gain = c.createGain();
+    const pan = c.createStereoPanner();
+    osc.frequency.value = side === 'Both' ? 523 : 440;
+    pan.pan.value = side === 'Left' ? -1 : side === 'Right' ? 1 : 0;
+    gain.gain.setValueAtTime(0.0001, c.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.5, c.currentTime + 0.05);
+    gain.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + 1.2);
+    osc.connect(gain).connect(pan).connect(c.destination);
+    osc.start(); osc.stop(c.currentTime + 1.25);
+    setPlayed((p) => new Set(p).add(side));
+  };
+
+  return (
+    <div className="card" style={{ marginBottom: 0 }}>
+      <h3>Speaker {result && <StatusTag status={result.status} />}</h3>
+      <div className="muted small">Play tones and confirm</div>
+      <div className="row wrap" style={{ margin: '8px 0' }}>
+        {(['Left', 'Right', 'Both'] as const).map((s) => <button key={s} className="btn sm outline" disabled={disabled} onClick={() => play(s)}>▶ {s}</button>)}
+      </div>
+      <div className="small">Heard both channels clearly?</div>
+      <div className="decide">
+        <FailWithRemark label="No" disabled={disabled || played.size === 0} placeholder="Which side / what problem?" onFail={(r) => void save('SPEAKER', { status: 'FAIL', detected_value: `Sound problem: ${r}`.slice(0, 255), remarks: r })} />
+        <button className="btn sm success" disabled={disabled || !(played.has('Left') && played.has('Right'))} onClick={() => void save('SPEAKER', { status: 'PASS', detected_value: 'L+R OK', expected_value: 'Left and right clear' })}>Yes</button>
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ 8.7 physical checklist
+
+export function Checklist({ items, results, save, disabled }: { items: PlanItem[]; results: Map<string, ResultRow>; save: Save; disabled: boolean }) {
+  const [remarks, setRemarks] = useState<Record<string, string>>({});
+  if (items.length === 0) return null;
+  const set = (p: PlanItem, status: 'PASS' | 'FAIL' | 'NA') =>
+    save(p.code, { status, detected_value: status === 'PASS' ? 'OK' : status === 'NA' ? 'Not applicable' : 'Problem found', remarks: (remarks[p.code] ?? results.get(p.code)?.remarks ?? '') || undefined });
+  return (
+    <section className="card flush" style={{ marginTop: 14 }}>
+      <div style={{ padding: '12px 16px 4px' }}><h3>Physical checklist</h3></div>
+      <table className="t">
+        <thead><tr><th>Check</th><th>Status</th><th>Remark</th><th /></tr></thead>
+        <tbody>
+          {items.map((p) => {
+            const r = results.get(p.code);
+            return (
+              <tr key={p.code}>
+                <td>{p.name}{p.is_mandatory ? '' : <span className="muted small"> (optional)</span>}</td>
+                <td><StatusTag status={r?.status ?? 'PENDING'} /></td>
+                <td style={{ width: '38%' }}>
+                  <input value={remarks[p.code] ?? r?.remarks ?? ''} placeholder="e.g. minor scratches on lid" disabled={disabled}
+                    onChange={(e) => setRemarks((m) => ({ ...m, [p.code]: e.target.value }))}
+                    onBlur={() => { if (r && r.status !== 'PENDING' && (remarks[p.code] ?? '') !== (r.remarks ?? '')) void set(p, r.status as 'PASS' | 'FAIL' | 'NA'); }} />
+                </td>
+                <td style={{ whiteSpace: 'nowrap' }}>
+                  <button className="btn sm success" disabled={disabled} onClick={() => void set(p, 'PASS')}>Pass</button>{' '}
+                  <button className="btn sm danger" disabled={disabled} onClick={() => void set(p, 'FAIL')}>Fail</button>{' '}
+                  <button className="btn sm" disabled={disabled} onClick={() => void set(p, 'NA')}>N/A</button>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------ touchpad
+
+const TP_COLS = 8, TP_ROWS = 4;
+
+/** Move over the whole test area with the touchpad, click left and right, scroll with two fingers. */
+export function TouchpadTest({ result, save, disabled }: { result?: ResultRow; save: Save; disabled: boolean }) {
+  const [cells, setCells] = useState<Set<number>>(new Set());
+  const [left, setLeft] = useState(false);
+  const [right, setRight] = useState(false);
+  const [scroll, setScroll] = useState(false);
+  const area = useRef<HTMLDivElement>(null);
+  // Two-finger scroll inside the box must not scroll the page (the box would slide away under the finger).
+  useEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    const h = (e: WheelEvent) => { e.preventDefault(); setScroll(true); };
+    el.addEventListener('wheel', h, { passive: false });
+    return () => el.removeEventListener('wheel', h);
+  }, []);
+
+  const mark = (e: ReactPointerEvent) => {
+    if (e.pointerType !== 'mouse' || !area.current) return; // a touch screen finger must not count here
+    const b = area.current.getBoundingClientRect();
+    const c = Math.min(TP_COLS - 1, Math.floor(((e.clientX - b.left) / b.width) * TP_COLS));
+    const r = Math.min(TP_ROWS - 1, Math.floor(((e.clientY - b.top) / b.height) * TP_ROWS));
+    const i = r * TP_COLS + c;
+    setCells((s) => (s.has(i) ? s : new Set(s).add(i)));
+  };
+  const total = TP_COLS * TP_ROWS;
+  const allDone = cells.size === total && left && right && scroll;
+  const reset = () => { setCells(new Set()); setLeft(false); setRight(false); setScroll(false); };
+  const Chk = ({ ok, label }: { ok: boolean; label: string }) => <span className={`tag ${ok ? 'tag-pass' : 'tag-pending'}`} style={{ marginRight: 6 }}>{ok ? '✔' : '○'} {label}</span>;
+
+  return (
+    <section className="card">
+      <div className="row between">
+        <h3 style={{ margin: 0 }}>Touchpad {result && <StatusTag status={result.status} />}</h3>
+        <span className="strong">{cells.size} / {total} areas</span>
+      </div>
+      <div className="muted small" style={{ margin: '6px 0' }}>Using the touchpad (not a mouse): move the pointer over every box, left-click, right-click and scroll with two fingers inside the box.</div>
+      <div ref={area} onPointerMove={mark} onPointerDown={mark}
+        onMouseDown={(e) => { if (e.button === 0) setLeft(true); if (e.button === 2) setRight(true); }}
+        onContextMenu={(e) => { e.preventDefault(); setRight(true); }}
+        style={{ display: 'grid', gridTemplateColumns: `repeat(${TP_COLS}, 1fr)`, gap: 3, height: 170, padding: 4, borderRadius: 8, border: '2px dashed #cfd8e3', userSelect: 'none', cursor: 'crosshair', overflow: 'hidden' }}>
+        {Array.from({ length: total }, (_, i) => <div key={i} style={{ borderRadius: 4, background: cells.has(i) ? '#c9f0d6' : '#eef1f5' }} />)}
+      </div>
+      <div className="row" style={{ marginTop: 10 }}>
+        <Chk ok={cells.size === total} label="whole pad" /><Chk ok={left} label="left click" /><Chk ok={right} label="right click" /><Chk ok={scroll} label="2-finger scroll" />
+        <span className="spacer" />
+        <button className="btn sm" disabled={disabled} onClick={reset}>Reset</button>
+        <FailWithRemark disabled={disabled} placeholder="Dead area, button not clicking, no scroll…"
+          onFail={(r) => void save('TOUCHPAD', { status: 'FAIL', detected_value: `${cells.size}/${total} areas · L ${left ? 'ok' : 'no'} · R ${right ? 'ok' : 'no'} · scroll ${scroll ? 'ok' : 'no'} · ${r}`.slice(0, 255), remarks: r, result: { cells: cells.size, left, right, scroll } })} />
+        <button className="btn sm success" disabled={disabled || !allDone} title={allDone ? '' : 'Finish every check first'}
+          onClick={() => void save('TOUCHPAD', { status: 'PASS', detected_value: 'Pointer, left/right click and scroll OK', expected_value: 'All working', result: { cells: total, left, right, scroll } })}>Pass</button>
+      </div>
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------ touch screen
+
+const TS_COLS = 8, TS_ROWS = 5;
+
+/** Full screen grid: every box must be touched with a finger (mouse clicks do not count). */
+export function TouchscreenTest({ result, save, disabled }: { result?: ResultRow; save: Save; disabled: boolean }) {
+  const [on, setOn] = useState(false);
+  const [cells, setCells] = useState<Set<number>>(new Set());
+  const [tested, setTested] = useState(false);
+  const [forced, setForced] = useState(false); // run anyway although Windows found no touch screen
+  const ref = useRef<HTMLDivElement>(null);
+  const total = TS_COLS * TS_ROWS;
+  const notPresent = result?.status === 'NA' && !forced;
+
+  const start = () => { setCells(new Set()); setOn(true); setTimeout(() => { void ref.current?.requestFullscreen?.().catch(() => undefined); }, 0); };
+  const stop = () => { setOn(false); setTested(true); if (document.fullscreenElement) void document.exitFullscreen(); };
+  const touch = (e: ReactPointerEvent) => {
+    if (e.pointerType !== 'touch') return;
+    const c = Math.min(TS_COLS - 1, Math.floor((e.clientX / window.innerWidth) * TS_COLS));
+    const r = Math.min(TS_ROWS - 1, Math.floor((e.clientY / window.innerHeight) * TS_ROWS));
+    const i = r * TS_COLS + c;
+    setCells((s) => (s.has(i) ? s : new Set(s).add(i)));
+  };
+  useEffect(() => {
+    if (!on) return;
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') stop(); };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [on]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (on && cells.size === total) stop(); }, [cells, on, total]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <div className="card" style={{ marginBottom: 0 }}>
+      <h3>Touch screen {result && <StatusTag status={result.status} />}</h3>
+      {notPresent ? (
+        <>
+          <div className="muted small">{result?.detected_value ?? 'No touch screen detected'}. Nothing to test.</div>
+          <button className="link small" disabled={disabled} onClick={() => setForced(true)}>This model has a touch screen: test it</button>
+        </>
+      ) : (
+        <>
+          <div className="muted small">Touch every box with a finger. Mouse clicks do not count.</div>
+          {result?.detected_value && result.status === 'PENDING' && <div className="small" style={{ marginTop: 4 }}>{result.detected_value}</div>}
+          <button className="btn primary" style={{ marginTop: 8 }} disabled={disabled} onClick={start}>Start touch test</button>
+          {(tested || (result && result.status !== 'PENDING')) && (
+            <>
+              <div className="small" style={{ marginTop: 6 }}>{cells.size} / {total} areas touched</div>
+              <div className="decide">
+                <FailWithRemark disabled={disabled} placeholder="Dead area, ghost touches…"
+                  onFail={(r) => void save('TOUCHSCREEN', { status: 'FAIL', detected_value: `${cells.size}/${total} areas · ${r}`.slice(0, 255), remarks: r })} />
+                <button className="btn sm success" disabled={disabled || cells.size < total}
+                  onClick={() => void save('TOUCHSCREEN', { status: 'PASS', detected_value: `All ${total} areas respond`, expected_value: 'Whole screen responds' })}>Pass</button>
+              </div>
+            </>
+          )}
+        </>
+      )}
+      {on && (
+        <div ref={ref} className="fullscreen-test" style={{ background: '#fff', display: 'grid', gridTemplateColumns: `repeat(${TS_COLS}, 1fr)`, gridTemplateRows: `repeat(${TS_ROWS}, 1fr)`, touchAction: 'none' }}
+          onPointerDown={touch} onPointerMove={touch}>
+          {Array.from({ length: total }, (_, i) => <div key={i} style={{ border: '1px solid #cfd8e3', background: cells.has(i) ? '#7bd89a' : 'transparent' }} />)}
+          <span className="hint">{cells.size}/{total} · touch every box · Esc or the Done button to stop</span>
+          <button className="btn" style={{ position: 'fixed', top: 12, right: 12 }} onClick={stop}>Done</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ fingerprint
+
+/** Windows does not let other apps read a finger, so: open Windows Hello set-up, scan, technician confirms. */
+export function FingerprintTest({ result, save, disabled, openSettings }: { result?: ResultRow; save: Save; disabled: boolean; openSettings: () => void }) {
+  const [opened, setOpened] = useState(false);
+  const [forced, setForced] = useState(false);
+  const notPresent = result?.status === 'NA' && !forced;
+  return (
+    <div className="card" style={{ marginBottom: 0 }}>
+      <h3>Fingerprint {result && <StatusTag status={result.status} />}</h3>
+      {notPresent ? (
+        <>
+          <div className="muted small">{result?.detected_value ?? 'No fingerprint reader detected'}. Nothing to test.</div>
+          <button className="link small" disabled={disabled} onClick={() => setForced(true)}>This model has a reader: test it</button>
+        </>
+      ) : (
+        <>
+          <div className="muted small">{result?.detected_value && result.status === 'PENDING' ? result.detected_value : 'Reader'} · Windows Hello opens: touch the reader a few times. If Windows accepts the finger, it works. Remove the finger afterwards.</div>
+          <button className="btn primary" style={{ marginTop: 8 }} disabled={disabled} onClick={() => { openSettings(); setOpened(true); }}>Open fingerprint set-up</button>
+          <div className="small" style={{ marginTop: 6 }}>Finger recognised?</div>
+          <div className="decide">
+            <FailWithRemark label="No" disabled={disabled || !opened} placeholder="Not detected, error message…"
+              onFail={(r) => void save('FINGERPRINT', { status: 'FAIL', detected_value: `Not recognised: ${r}`.slice(0, 255), remarks: r })} />
+            <button className="btn sm success" disabled={disabled || !opened}
+              onClick={() => void save('FINGERPRINT', { status: 'PASS', detected_value: 'Finger recognised', expected_value: 'Reader works' })}>Yes</button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
