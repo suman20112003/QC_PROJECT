@@ -1,0 +1,8 @@
+node_modules/
+dist/
+dist-electron/
+release/
+.test-out/
+*.log
+.DS_Store
+CLAUDE.md
