@@ -68,7 +68,7 @@ export interface ResultInput {
 
 // ------------------------------------------------------------------ Phase 4: hardware
 
-export interface HwDevice { name: string | null; class: string | null; status: string | null; problem: number | null }
+export interface HwDevice { name: string | null; class: string | null; status: string | null; problem: number | null; instance_id?: string | null }
 export interface HardwareReport {
   schema: number;
   captured: string;
@@ -92,6 +92,8 @@ export interface HardwareReport {
   camera: HwDevice[];
   audio: HwDevice[];
   touch: HwDevice[];
+  /** Windows touch input, from Electron: 'available' | 'unavailable' | 'unknown'. */
+  touch_support?: string;
   fingerprint: HwDevice[];
   drivers: { name: string | null; code: number | null; class: string | null }[];
   os: {

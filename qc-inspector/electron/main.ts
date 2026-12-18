@@ -318,6 +318,9 @@ function registerIpc() {
     let report: HardwareReport;
     try {
       report = await scanHardware();
+      // Windows's own answer to "is there a working touch screen?" (GetSystemMetrics SM_DIGITIZER).
+      const ts = screen.getAllDisplays().map((d) => d.touchSupport);
+      report.touch_support = ts.includes('available') ? 'available' : ts.includes('unavailable') ? 'unavailable' : 'unknown';
     } catch (e) {
       return bad(`Hardware scan failed: ${(e as Error).message}`);
     }

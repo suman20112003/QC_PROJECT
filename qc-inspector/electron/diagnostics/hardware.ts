@@ -12,7 +12,7 @@ const list = <T extends z.ZodTypeAny>(item: T) =>
 const str = z.string().nullable().optional().transform((v) => (v == null || v === '' ? null : v));
 const num = z.number().nullable().optional().transform((v) => (v == null ? null : v));
 
-const Device = z.object({ name: str, class: str, status: str, problem: num });
+const Device = z.object({ name: str, class: str, status: str, problem: num, instance_id: str.optional() });
 
 export const ReportSchema = z.object({
   schema: z.number(),
@@ -37,6 +37,7 @@ export const ReportSchema = z.object({
   camera: list(Device),
   audio: list(Device),
   touch: list(Device),
+  touch_support: str.optional(),
   fingerprint: list(Device),
   drivers: list(z.object({ name: str, code: num, class: str })),
   os: z.object({

@@ -94,13 +94,22 @@ const RULES: Record<string, (r: HardwareReport, th: Th, category: string) => Omi
     const t = r.touch ?? [];
     if (t.length === 0) return ev('NA', 'No touch screen on this model', null, null);
     const d = t.find((x) => x.status === 'OK') ?? t[0];
+    // Many non-touch models list a "HID-compliant touch screen" that is not working. If Windows
+    // itself reports no touch input and no listed device works, the model has no touch screen.
+    if (d.status !== 'OK' && r.touch_support !== 'available') {
+      return ev('NA', `No touch screen on this model (Windows lists "${d.name ?? 'touch device'}" but no touch input)`, null, { devices: t, touch_support: r.touch_support ?? null });
+    }
+    if (d.status === 'OK' && r.touch_support === 'unavailable') {
+      return ev('PENDING', d.name ?? 'Touch screen', null, { devices: t, touch_support: r.touch_support }, 'Windows reports no touch input: test it; if the model has no touch screen, mark N/A');
+    }
     if (d.status !== 'OK') return ev('FAIL', `${d.name ?? 'Touch screen'} · ${d.status ?? 'error'}`, 'Device working', { devices: t });
     return ev('PENDING', d.name ?? 'Touch screen', null, { devices: t }, 'Manual tests: touch every area of the screen');
   },
 
   FINGERPRINT(r) {
     // The Biometric class also holds Windows Hello face cameras: those are not a fingerprint reader.
-    const f = (r.fingerprint ?? []).filter((d) => !/face/i.test(d.name ?? ''));
+    // Software-only entries (SWD\, ROOT\) are Windows Hello parts, not a reader.
+    const f = (r.fingerprint ?? []).filter((d) => !/face|hello|software/i.test(d.name ?? '') && !/^(SWD|ROOT)\\/i.test(d.instance_id ?? ''));
     if (f.length === 0) return ev('NA', 'No fingerprint reader on this model', null, null);
     const d = f.find((x) => x.status === 'OK') ?? f[0];
     if (d.status !== 'OK') return ev('FAIL', `${d.name ?? 'Fingerprint reader'} · ${d.status ?? 'error'}`, 'Device working', { devices: f });

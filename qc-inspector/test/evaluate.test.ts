@@ -114,6 +114,14 @@ x.fingerprint.push({ name: 'Synaptics FS7605 Touch Fingerprint Sensor', class: '
 ok('Fingerprint reader with driver error → FAIL', byCode(x, tf).FINGERPRINT.status === 'FAIL');
 x.fingerprint[1].status = 'OK';
 ok('Fingerprint reader OK → PENDING (manual test)', byCode(x, tf).FINGERPRINT.status === 'PENDING');
+x = clone(); delete x.fingerprint;
+x.touch = [{ name: 'HID-compliant touch screen', class: 'HIDClass', status: 'Error', problem: 10 }];
+x.touch_support = 'unavailable';
+ok('Broken touch device but Windows has no touch input → NA', byCode(x, tf).TOUCHSCREEN.status === 'NA');
+x.touch_support = 'available';
+ok('Broken touch device and Windows has touch input → FAIL', byCode(x, tf).TOUCHSCREEN.status === 'FAIL');
+x.fingerprint = [{ name: 'Microsoft Biometric Device', class: 'Biometric', status: 'Error', problem: 10, instance_id: 'SWD\\WINBIO\\1' }];
+ok('Software-only biometric entry → NA', byCode(x, tf).FINGERPRINT.status === 'NA');
 
 console.log(`---- failures: ${fails}`);
 process.exit(fails ? 1 : 0);

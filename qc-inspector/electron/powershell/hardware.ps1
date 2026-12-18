@@ -141,7 +141,7 @@ $network = Section 'network' {
 
 function Devices([string[]]$classes) {
   @(Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | Where-Object { $classes -contains $_.Class } | ForEach-Object {
-    [pscustomobject]@{ name = S $_.FriendlyName; class = S $_.Class; status = S $_.Status; problem = [int]$_.ConfigManagerErrorCode }
+    [pscustomobject]@{ name = S $_.FriendlyName; class = S $_.Class; status = S $_.Status; problem = [int]$_.ConfigManagerErrorCode; instance_id = S $_.InstanceId }
   })
 }
 $bluetooth = Section 'bluetooth' { Devices @('Bluetooth') }
@@ -150,7 +150,7 @@ $audio     = Section 'audio'     { Devices @('AudioEndpoint', 'MEDIA') }
 # Touch screen: Windows lists it as a HID device named "HID-compliant touch screen".
 $touch     = Section 'touch' {
   @(Get-PnpDevice -PresentOnly -Class HIDClass -ErrorAction SilentlyContinue | Where-Object { $_.FriendlyName -match 'touch ?screen' } | ForEach-Object {
-    [pscustomobject]@{ name = S $_.FriendlyName; class = S $_.Class; status = S $_.Status; problem = [int]$_.ConfigManagerErrorCode }
+    [pscustomobject]@{ name = S $_.FriendlyName; class = S $_.Class; status = S $_.Status; problem = [int]$_.ConfigManagerErrorCode; instance_id = S $_.InstanceId }
   })
 }
 $fingerprint = Section 'fingerprint' { Devices @('Biometric') }
