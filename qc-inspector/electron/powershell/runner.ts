@@ -10,6 +10,8 @@ const SCRIPTS = {
   health: { file: 'health.ps1', timeoutMs: 60000 },     // SMART counters + Wi-Fi networks
   thermal: { file: 'thermal.ps1', timeoutMs: 15000 },   // polled during the CPU stress test
   power: { file: 'power.ps1', timeoutMs: 20000 },       // charger + charging state
+  brightness: { file: 'brightness.ps1', timeoutMs: 20000 },             // dim / brighten / restore
+  brightness_watch: { file: 'brightness_watch.ps1', timeoutMs: 30000 }, // Fn brightness keys
 } as const;
 
 export type ScriptName = keyof typeof SCRIPTS;

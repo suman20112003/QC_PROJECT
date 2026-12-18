@@ -1,4 +1,5 @@
-import { app, BrowserWindow, dialog, ipcMain, nativeImage, screen, shell, session, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, nativeImage, powerMonitor, screen, shell, session, type IpcMainInvokeEvent } from 'electron';
+import { powershellSupported, runScript } from './powershell/runner';
 import { copyFileSync, existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, extname } from 'node:path';
 import { hostname } from 'node:os';
@@ -10,7 +11,7 @@ import { OfflineQueue } from './services/offlineQueue';
 import { OfflineAuth, planKey } from './services/offlineAuth';
 import { LABEL_SIZES, dataDir, loadSettings, savePrinters, saveServerUrl, saveSsdTestMb } from './services/settings';
 import { evalCharging, evalCpu, evalRam, evalSsd, evalWifi, readHealth, runChargeTest, runCpuStress, runDiskSpeed, runMemTest, type Abort, type HealthReport } from './diagnostics/advanced';
-import { LABEL_MM, historyExcel, historyPdf, labelHtml, reportsDir, sessionReportHtml, sessionReportPdf } from './reports/reports';
+import { LABEL_MM, historyExcel, setReportServer, historyPdf, labelHtml, reportsDir, sessionReportHtml, sessionReportPdf } from './reports/reports';
 import { logger } from './services/logger';
 import { detectIdentity } from './diagnostics/identity';
 import { scanHardware } from './diagnostics/hardware';
@@ -450,6 +451,16 @@ function registerIpc() {
 
   // Phase 8: reports and exports → Documents\QC Reports, then opened.
   // Fingerprint test: Windows Hello settings, where the technician scans a finger. Fixed URI, no input.
+  // Laptop screen brightness (built-in panel only; external monitors are not supported by Windows WMI).
+  handle('brightness:test', async () => {
+    if (!powershellSupported()) return { ok: true, data: { supported: false, error: 'Needs Windows' } };
+    try { return { ok: true, data: await runScript('brightness') }; } catch (e) { return bad(`Brightness test failed: ${(e as Error).message}`); }
+  });
+  handle('brightness:watch', async () => {
+    if (!powershellSupported()) return { ok: true, data: { supported: false, error: 'Needs Windows' } };
+    try { return { ok: true, data: await runScript('brightness_watch') }; } catch (e) { return bad(`Brightness watch failed: ${(e as Error).message}`); }
+  });
+
   handle('open:fingerprintSettings', () => { if (process.platform === 'win32') void shell.openExternal('ms-settings:signinoptions-launchfingerprintenrollment'); return { ok: true, data: null }; });
 
   // Photos and files for a session (stored on the ERP; queued when offline).
@@ -508,6 +519,7 @@ function registerIpc() {
     const got = await openSession(uuid, true);
     if (!got.ok) return got;
     try {
+      setReportServer(settings.serverUrl);
       const path = await sessionReportPdf(got.data, settings.company);
       openFile(path);
       return { ok: true, data: { path } };
@@ -518,6 +530,7 @@ function registerIpc() {
     const got = await openSession(uuid, true);
     if (!got.ok) return got;
     const [w, h] = LABEL_MM[settings.labelSize];
+    setReportServer(settings.serverUrl);
     return printHtml(await labelHtml(got.data, settings.labelSize, settings.company), settings.labelPrinter, { width: w * 1000, height: h * 1000 });
   });
   // A4 report straight to the chosen report printer (or the Windows print dialog).
@@ -525,6 +538,7 @@ function registerIpc() {
     if (!UUID_RE.test(uuid)) return bad('Invalid session');
     const got = await openSession(uuid, true);
     if (!got.ok) return got;
+    setReportServer(settings.serverUrl);
     return printHtml(await sessionReportHtml(got.data, settings.company), settings.reportPrinter, 'A4');
   });
   handle('printers:list', async () => {
@@ -741,6 +755,8 @@ function stripOk<T extends { ok?: unknown }>(d: T): Omit<T, 'ok'> {
 
 app.whenReady().then(() => {
   logger.info(`QC Inspector ${app.getVersion()} starting; data dir ${dataDir()}; server ${settings.serverUrl}`);
+  // Lid test: closing the lid puts Windows to sleep; opening it wakes it up.
+  for (const ev of ['suspend', 'resume', 'lock-screen', 'unlock-screen'] as const) powerMonitor.on(ev as 'suspend', () => send('power:event', { type: ev, at: Date.now() }));
   for (const ev of ['display-added', 'display-removed', 'display-metrics-changed'] as const) screen.on(ev as 'display-added', () => send('displays:changed', displayList()));
 
   // Content-Security-Policy for everything the window loads.

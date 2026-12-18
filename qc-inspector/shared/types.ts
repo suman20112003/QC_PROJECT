@@ -158,6 +158,8 @@ export interface AttachmentRow {
   parameter_code: string | null; uploaded_at: string; uploaded_by: string | null; queued?: boolean;
 }
 export interface UsbEvent { type: 'in' | 'out'; drive: string; at: number }
+export interface PowerEvent { type: 'suspend' | 'resume' | 'lock-screen' | 'unlock-screen'; at: number }
+export interface BrightnessResult { supported: boolean; error?: string; original?: number; seen?: number[]; start?: number; levels?: number[] }
 export interface DisplayInfo { id: number; internal: boolean; primary: boolean; label: string; width: number; height: number; hz: number }
 export interface PrinterInfo { name: string; displayName: string; isDefault: boolean }
 
@@ -205,6 +207,10 @@ export interface QcBridge {
 
   /** Phase 8: files go to Documents\QC Reports and are opened. */
   openFingerprintSettings(): Promise<Res<null>>;
+  /** Laptop tests: brightness dim/brighten, Fn brightness keys (15 s watch), lid close = sleep/wake. */
+  brightnessTest(): Promise<Res<BrightnessResult>>;
+  brightnessWatch(): Promise<Res<BrightnessResult>>;
+  onPowerEvent(cb: (e: PowerEvent) => void): () => void;
   attachPhoto(sessionUuid: string, jpegDataUrl: string, meta: { parameter?: string; note?: string }): Promise<Res<{ queued: boolean }>>;
   attachFile(sessionUuid: string, meta: { parameter?: string; note?: string }): Promise<Res<{ count: number; queued: boolean }>>;
   reportPrint(sessionUuid: string): Promise<Res<{ path: string }>>;

@@ -1,7 +1,7 @@
 // The ONLY bridge between the UI and the system. Each function maps to one
 // fixed IPC channel; the UI cannot send arbitrary channels or commands.
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
-import type { DiagProgress, DisplayInfo, QcBridge, QueueState, UsbEvent, User } from '../shared/types';
+import type { DiagProgress, DisplayInfo, QcBridge, PowerEvent, QueueState, UsbEvent, User } from '../shared/types';
 
 const api: QcBridge = {
   appInfo: () => ipcRenderer.invoke('app:info'),
@@ -48,6 +48,13 @@ const api: QcBridge = {
   listSessions: (f) => ipcRenderer.invoke('sessions:list', f),
 
   openFingerprintSettings: () => ipcRenderer.invoke('open:fingerprintSettings'),
+  brightnessTest: () => ipcRenderer.invoke('brightness:test'),
+  brightnessWatch: () => ipcRenderer.invoke('brightness:watch'),
+  onPowerEvent: (cb) => {
+    const h = (_e: unknown, ev: PowerEvent) => cb(ev);
+    ipcRenderer.on('power:event', h);
+    return () => { ipcRenderer.removeListener('power:event', h); };
+  },
   attachPhoto: (uuid, dataUrl, meta) => ipcRenderer.invoke('attach:photo', String(uuid), dataUrl, meta),
   attachFile: (uuid, meta) => ipcRenderer.invoke('attach:file', String(uuid), meta),
   reportPrint: (uuid) => ipcRenderer.invoke('report:print', String(uuid)),

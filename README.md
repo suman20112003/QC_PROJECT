@@ -23,6 +23,14 @@ By **Get It Rent**. A Windows desktop app that QC technicians use to check lapto
 | Camera / Speaker | Semi | Live preview; left/right tones |
 | Physical checklist | Manual | Body, hinges, ports (admins can add more items) |
 
+**Laptop extras**
+
+| Part | Level | What is checked |
+|---|---|---|
+| Screen brightness | Semi | The app dims the screen to 10 % and brightens it to 100 %; technician confirms |
+| Lid sensor | Semi | Closing the lid puts the laptop to sleep and opening it wakes it; detected by the app |
+| Fn keys | Semi | Volume up / down / mute detected as key presses; brightness keys detected as a brightness change |
+
 **Desktop extras**
 
 | Part | Level | What is checked |
@@ -53,6 +61,8 @@ FAIL and DOA results need supervisor approval.
 - **Portable**: put a `qc-inspector-data` folder next to the exe and all data stays on the USB stick.
 - **Photos and files**: technicians take photos of damage with the laptop camera or attach photos / PDFs (for example the purchase invoice). They are stored on the ERP with the QC.
 - **Reports**: PDF report with the Get It Rent logo and a QR code, QR label (50×25, 50×30, 60×40 or 100×50 mm), QC history as Excel or PDF.
+- **QR code on the label** opens the QC report in the ERP (`/qc/report.php`) when scanned with a phone (ERP login needed).
+- **QC dashboard** in the ERP (`/qc/dashboard.php`): QCs per day, pass / fail %, tests that fail most, results by model, technician and QC type.
 - **Printers**: choose the label printer and the A4 report printer once in Settings; after that labels and reports print straight away.
 - **Roles**: technician, supervisor (approvals), admin (settings).
 
@@ -95,8 +105,8 @@ API.md                     ERP API reference
 The ERP side lives in the ERP code base, not in this repository:
 
 - the REST API used by the app (`api/qc/`),
-- the database migrations (001–007),
-- the **QC admin screens** at `erp.getitrent.com/qc/`: QC sessions with results and photos, supervisor approve / reject, test rules (which tests run, mandatory / critical, limits such as max CPU temperature or min battery health) and QC users and roles.
+- the database migrations (001–008),
+- the **QC admin screens** at `erp.getitrent.com/qc/`: dashboard, QC sessions with results and photos, supervisor approve / reject, test rules (which tests run, mandatory / critical, limits such as max CPU temperature or min battery health) and QC users and roles.
 
 ## Develop
 
@@ -136,5 +146,6 @@ The app connects to the ERP API set in **Settings → Server** (admin only after
 | Database, ERP API, app shell, hardware detection | Done |
 | Diagnostics, manual tests, ERP save and approval, reports | Built, testing on Windows laptops |
 | ERP admin screens, photos, printer choice, RAM / charging / desktop tests | Built (v0.8.0), testing on Windows |
+| QC dashboard, QR label opens ERP report, brightness / lid / Fn key tests | Built (v0.9.0), testing on Windows |
 | Code signing and auto-update | To do |
 | Validation on Dell / HP / Lenovo models and threshold tuning | To do |

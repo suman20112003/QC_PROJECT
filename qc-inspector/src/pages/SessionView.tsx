@@ -3,7 +3,7 @@ import type { DiagProgress, Evaluation, HardwareReport, ResultInput, ResultRow, 
 import { qc } from '../qc';
 import { StatusTag } from '../components/StatusTag';
 import { HardwarePanel } from '../components/HardwarePanel';
-import { CameraTest, Checklist, DisplayOutTest, DisplayTest, FingerprintTest, KeyboardTest, SpeakerTest, TouchpadTest, TouchscreenTest, UsbPortsTest } from '../components/ManualTests';
+import { BrightnessTest, CameraTest, Checklist, FnKeysTest, LidTest, DisplayOutTest, DisplayTest, FingerprintTest, KeyboardTest, SpeakerTest, TouchpadTest, TouchscreenTest, UsbPortsTest } from '../components/ManualTests';
 import { runGpuTest } from '../components/gpuTest';
 import { Attachments } from '../components/Attachments';
 
@@ -17,7 +17,7 @@ interface Props {
 }
 
 const AUTO_DIAG = ['CPU', 'RAM', 'SSD', 'CHARGING', 'WIFI'];
-const MANUAL_UI = ['KEYBOARD', 'TOUCHPAD', 'DISPLAY', 'TOUCHSCREEN', 'CAMERA', 'SPEAKER', 'FINGERPRINT', 'USB_PORTS', 'DISPLAY_OUT'];
+const MANUAL_UI = ['KEYBOARD', 'TOUCHPAD', 'DISPLAY', 'TOUCHSCREEN', 'CAMERA', 'SPEAKER', 'FINGERPRINT', 'USB_PORTS', 'DISPLAY_OUT', 'BRIGHTNESS', 'LID', 'FN_KEYS'];
 export const sessionNo = (id: number | string, started: string) => (Number(id) ? `QC-${started.slice(0, 4)}-${String(id).padStart(5, '0')}` : 'QC-(offline)');
 
 /** One QC session, shown as the five steps of the spec (8.4 – 8.8). */
@@ -352,6 +352,13 @@ function ManualStep({ data, byCode, save, submitted, uuid, reload, onNext }: Com
         <div className="grid-3" style={{ marginBottom: 14 }}>
           {has('TOUCHSCREEN') && <TouchscreenTest result={byCode.get('TOUCHSCREEN')} save={save} disabled={submitted} />}
           {has('FINGERPRINT') && <FingerprintTest result={byCode.get('FINGERPRINT')} save={save} disabled={submitted} openSettings={() => void qc.openFingerprintSettings()} />}
+        </div>
+      )}
+      {(has('BRIGHTNESS') || has('LID') || has('FN_KEYS')) && (
+        <div className="grid-3" style={{ marginBottom: 14 }}>
+          {has('BRIGHTNESS') && <BrightnessTest result={byCode.get('BRIGHTNESS')} save={save} disabled={submitted} />}
+          {has('LID') && <LidTest result={byCode.get('LID')} save={save} disabled={submitted} />}
+          {has('FN_KEYS') && <FnKeysTest result={byCode.get('FN_KEYS')} save={save} disabled={submitted} />}
         </div>
       )}
       {(has('USB_PORTS') || has('DISPLAY_OUT')) && (

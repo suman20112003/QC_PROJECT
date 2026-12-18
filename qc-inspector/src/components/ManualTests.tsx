@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import type { DisplayInfo, PlanItem, ResultInput, ResultRow, UsbEvent } from '../../shared/types';
+import type { BrightnessResult, DisplayInfo, PlanItem, ResultInput, ResultRow, UsbEvent } from '../../shared/types';
 import { qc } from '../qc';
 import { StatusTag } from './StatusTag';
 
@@ -505,6 +505,149 @@ export function DisplayOutTest({ result, save, disabled }: { result?: ResultRow;
           onFail={(r) => void save('DISPLAY_OUT', { status: 'FAIL', detected_value: `No picture: ${r}`.slice(0, 255), remarks: r, result: { seen, ports: want } })} />
         <button className="btn sm success" disabled={disabled || want < 1 || displays.length === 0}
           onClick={() => void save('DISPLAY_OUT', { status: 'PASS', detected_value: `All ${want} video port${want === 1 ? '' : 's'} show a picture`, expected_value: 'Picture on every port', result: { seen, ports: want } })}>Yes</button>
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ laptop: brightness
+
+/** The app dims the built-in screen to 10 %, brightens it to 100 %, then restores it. */
+export function BrightnessTest({ result, save, disabled }: { result?: ResultRow; save: Save; disabled: boolean }) {
+  const [busy, setBusy] = useState(false);
+  const [res, setRes] = useState<BrightnessResult | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const run = async () => {
+    setBusy(true); setErr(null);
+    const r = await qc.brightnessTest();
+    setBusy(false);
+    if (!r.ok) { setErr(r.error); return; }
+    setRes(r.data);
+  };
+  const changed = !!res?.seen && res.seen.length === 2 && res.seen[0] < res.seen[1];
+  const detail = res?.supported ? `Set 10% → read ${res.seen?.[0]}%, set 100% → read ${res.seen?.[1]}%` : '';
+  return (
+    <div className="card" style={{ marginBottom: 0 }}>
+      <h3>Screen brightness {result && <StatusTag status={result.status} />}</h3>
+      <div className="muted small">The screen goes dark, then fully bright, then back to normal (about 4 seconds). Watch the screen.</div>
+      <div className="row" style={{ marginTop: 8 }}>
+        <button className="btn primary" disabled={disabled || busy} onClick={() => void run()}>{busy ? 'Testing…' : 'Run brightness test'}</button>
+      </div>
+      {err && <div className="small" style={{ color: '#c62828', marginTop: 4 }}>{err}</div>}
+      {res && !res.supported && <div className="small" style={{ marginTop: 4 }}>Windows cannot control the brightness here ({res.error ?? 'no built-in screen'}). Check with the Fn brightness keys and decide below.</div>}
+      {res?.supported && <div className="small" style={{ marginTop: 4 }}>{detail}{changed ? ' ✔' : ' · level did not change'}</div>}
+      <div className="small" style={{ marginTop: 6 }}>Did the screen get dark and then bright?</div>
+      <div className="decide">
+        <FailWithRemark label="No" disabled={disabled} placeholder="What happened? e.g. stays dark, flickers"
+          onFail={(r) => void save('BRIGHTNESS', { status: 'FAIL', detected_value: `${detail || 'Brightness'} · ${r}`.slice(0, 255), remarks: r, result: { data: res } })} />
+        <button className="btn sm success" disabled={disabled || (!res && !result)}
+          onClick={() => void save('BRIGHTNESS', { status: 'PASS', detected_value: (detail || 'Brightness changes').slice(0, 255), expected_value: 'Dims and brightens', result: { data: res } })}>Yes</button>
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ laptop: lid sensor
+
+/** Close the lid → Windows sleeps (suspend); open it → it wakes (resume). Both events are detected. */
+export function LidTest({ result, save, disabled }: { result?: ResultRow; save: Save; disabled: boolean }) {
+  const [on, setOn] = useState(false);
+  const [slept, setSlept] = useState(false);
+  const [msg, setMsg] = useState('');
+  const saveRef = useRef(save); saveRef.current = save;
+  const sleptRef = useRef(false);
+  useEffect(() => {
+    if (!on) return;
+    sleptRef.current = false;
+    return qc.onPowerEvent((e) => {
+      if (e.type === 'suspend' || e.type === 'lock-screen') { sleptRef.current = true; setSlept(true); }
+      if ((e.type === 'resume' || e.type === 'unlock-screen') && sleptRef.current) {
+        sleptRef.current = false;
+        setOn(false);
+        setMsg('Lid closed and opened: laptop slept and woke up ✔');
+        void saveRef.current('LID', { status: 'PASS', detected_value: `Sleep on lid close and wake on open detected (${e.type})`, expected_value: 'Sleeps and wakes', result: { source: 'auto' } });
+      }
+    });
+  }, [on]);
+  return (
+    <div className="card" style={{ marginBottom: 0 }}>
+      <h3>Lid sensor {result && <StatusTag status={result.status} />}</h3>
+      <div className="muted small">Click Start, close the lid fully, wait 5 seconds until the laptop sleeps, then open it. The app detects it by itself.</div>
+      <div className="row" style={{ marginTop: 8 }}>
+        {!on ? <button className="btn primary" disabled={disabled} onClick={() => { setSlept(false); setMsg(''); setOn(true); }}>Start lid test</button>
+          : <button className="btn" onClick={() => setOn(false)}>Stop</button>}
+        {on && <span className="small">{slept ? 'Lid closed… now open it' : 'Waiting: close the lid now'}</span>}
+      </div>
+      {msg && <div className="small" style={{ marginTop: 4 }}>{msg}</div>}
+      <div className="small muted" style={{ marginTop: 6 }}>If closing the lid is set to "Do nothing" in Windows, check that the screen turns off and decide yourself.</div>
+      <div className="decide">
+        <FailWithRemark disabled={disabled} placeholder="What happened? e.g. screen stays on, does not wake"
+          onFail={(r) => { setOn(false); void save('LID', { status: 'FAIL', detected_value: `Lid: ${r}`.slice(0, 255), remarks: r }); }} />
+        <button className="btn sm success" disabled={disabled}
+          onClick={() => { setOn(false); void save('LID', { status: 'PASS', detected_value: 'Checked by technician', expected_value: 'Sleeps and wakes' }); }}>Pass</button>
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ laptop: Fn keys
+
+const FN_ITEMS = [
+  { id: 'vol_up', label: 'Volume up', key: 'AudioVolumeUp' },
+  { id: 'vol_down', label: 'Volume down', key: 'AudioVolumeDown' },
+  { id: 'mute', label: 'Mute', key: 'AudioVolumeMute' },
+  { id: 'bri_down', label: 'Brightness down', key: '' },
+  { id: 'bri_up', label: 'Brightness up', key: '' },
+] as const;
+
+/** Volume keys arrive as key presses; brightness keys are seen as a change of screen brightness. */
+export function FnKeysTest({ result, save, disabled }: { result?: ResultRow; save: Save; disabled: boolean }) {
+  const [done, setDone] = useState<Record<string, 'auto' | 'hand'>>({});
+  const [watching, setWatching] = useState(false);
+  const [note, setNote] = useState('');
+  const mark = (id: string, how: 'auto' | 'hand') => setDone((d) => (d[id] ? d : { ...d, [id]: how }));
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => { const it = FN_ITEMS.find((i) => i.key && i.key === e.key); if (it) mark(it.id, 'auto'); };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, []);
+  const watch = async () => {
+    setWatching(true); setNote('Press brightness DOWN, then brightness UP (15 seconds)…');
+    const r = await qc.brightnessWatch();
+    setWatching(false);
+    if (!r.ok) { setNote(r.error); return; }
+    if (!r.data.supported) { setNote('Windows cannot read the brightness here: tick the brightness keys by hand.'); return; }
+    const lv = r.data.levels ?? [];
+    let down = false, up = false;
+    for (let i = 1; i < lv.length; i++) { if (lv[i] < lv[i - 1]) down = true; if (lv[i] > lv[i - 1]) up = true; }
+    if (down) mark('bri_down', 'auto');
+    if (up) mark('bri_up', 'auto');
+    setNote(`Brightness levels seen: ${lv.join(' → ')}%${!down || !up ? ' · press both keys and try again' : ''}`);
+  };
+  const all = FN_ITEMS.every((i) => done[i.id]);
+  const summary = FN_ITEMS.map((i) => `${i.label}: ${done[i.id] === 'auto' ? 'detected' : done[i.id] === 'hand' ? 'confirmed' : 'not working'}`).join(', ');
+  return (
+    <div className="card" style={{ marginBottom: 0 }}>
+      <h3>Fn keys {result && <StatusTag status={result.status} />}</h3>
+      <div className="muted small">Press each key (hold Fn if needed). Volume keys are detected when pressed. For brightness, click Watch and press the keys.</div>
+      <div style={{ marginTop: 8 }}>
+        {FN_ITEMS.map((i) => (
+          <label key={i.id} className="small" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <input type="checkbox" checked={!!done[i.id]} disabled={disabled}
+              onChange={(e) => setDone((d) => { const n = { ...d }; if (e.target.checked) n[i.id] = 'hand'; else delete n[i.id]; return n; })} />
+            {i.label} {done[i.id] === 'auto' && <span className="muted">· detected ✔</span>}
+          </label>
+        ))}
+      </div>
+      <div className="row" style={{ marginTop: 6 }}>
+        <button className="btn sm" disabled={disabled || watching} onClick={() => void watch()}>{watching ? 'Watching…' : 'Watch brightness keys'}</button>
+      </div>
+      {note && <div className="small" style={{ marginTop: 4 }}>{note}</div>}
+      <div className="decide">
+        <FailWithRemark disabled={disabled} placeholder="Which key does not work? e.g. mute"
+          onFail={(r) => void save('FN_KEYS', { status: 'FAIL', detected_value: `${summary} · ${r}`.slice(0, 255), remarks: r, result: { keys: done } })} />
+        <button className="btn sm success" disabled={disabled || !all} title={all ? '' : 'Every key must be detected or ticked'}
+          onClick={() => void save('FN_KEYS', { status: 'PASS', detected_value: summary.slice(0, 255), expected_value: 'All Fn keys work', result: { keys: done } })}>Pass</button>
       </div>
     </div>
   );

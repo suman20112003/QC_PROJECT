@@ -17,6 +17,18 @@ export function logoDataUrl(): string | null {
   }
   return logoCache;
 }
+/** ERP base address (from the API server address), so QR codes open the QC report in the ERP. */
+let erpBase = 'https://erp.getitrent.com';
+export function setReportServer(apiUrl: string): void {
+  try {
+    const u = new URL(apiUrl);
+    const path = u.pathname.replace(/\/api\/qc(\/.*)?$/i, '').replace(/\/$/, '');
+    erpBase = `${u.origin}${path}`;
+  } catch { /* keep the default */ }
+}
+/** Scanned with any phone: opens the read-only QC report (ERP login required). */
+export const reportUrl = (uuid: string) => `${erpBase}/qc/report.php?u=${encodeURIComponent(uuid)}`;
+
 export const LABEL_MM: Record<LabelSize, [number, number]> = { '50x25': [50, 25], '50x30': [50, 30], '60x40': [60, 40], '100x50': [100, 50] };
 
 export function reportsDir(): string {
@@ -81,7 +93,7 @@ export async function sessionReportHtml(d: SessionDetail, company: string): Prom
   const s = d.session;
   const h = hw(d);
   const by = new Map(d.results.map((r) => [r.parameter, r]));
-  const qr = await QRCode.toDataURL(`QC|${s.session_uuid}|${s.asset_code ?? ''}|${s.status}|${(s.submitted_at ?? s.started_at ?? '').slice(0, 10)}`, { margin: 0, width: 220 });
+  const qr = await QRCode.toDataURL(reportUrl(s.session_uuid), { margin: 0, width: 220 });
   const rows = d.plan.map((p: PlanItem) => ({ p, r: by.get(p.code) }));
   const half = Math.ceil(rows.length / 2);
   const cell = (x?: { p: PlanItem; r?: ResultRow }) => x
@@ -125,7 +137,7 @@ export async function labelHtml(d: SessionDetail, size: LabelSize = '50x25', com
   const s = d.session;
   const [w, h] = LABEL_MM[size];
   const k = h / 25; // 1 for the standard label
-  const qr = await QRCode.toDataURL(`QC|${s.session_uuid}|${s.asset_code ?? ''}|${s.status}`, { margin: 0, width: 300 });
+  const qr = await QRCode.toDataURL(reportUrl(s.session_uuid), { margin: 0, width: 300 });
   return `<!doctype html><html><head><meta charset="utf-8"><style>
   @page{size:${w}mm ${h}mm;margin:0}*{box-sizing:border-box}body{margin:0;width:${w}mm;height:${h}mm;font-family:Arial,sans-serif;display:flex;align-items:center;gap:${2 * k}mm;padding:${1.5 * k}mm;overflow:hidden}
   img{width:${h - 4 * k}mm;height:${h - 4 * k}mm}b{font-size:${11 * k}pt;display:block}span{font-size:${7 * k}pt;display:block;line-height:1.3}
