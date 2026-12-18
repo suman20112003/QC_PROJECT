@@ -237,6 +237,7 @@ function NewPurchase({ master, identity, busy, defaultCategory, onStart }: {
   const [serial, setSerial] = useState(identity?.serial ?? '');
   const [ref, setRef] = useState('');
   const [cat, setCat] = useState(defaultCategory);
+  useEffect(() => { if (identity?.serial) setSerial(identity.serial); }, [identity?.serial]);
   if (!open) {
     return (
       <div className="row" style={{ marginTop: 6, paddingTop: 10, borderTop: '1px solid #e3e8ef' }}>

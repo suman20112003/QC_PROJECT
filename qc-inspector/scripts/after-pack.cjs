@@ -9,6 +9,13 @@ exports.default = async function afterPack(context) {
   if (context.electronPlatformName !== 'win32') return;
   const pkg = context.packager.appInfo;
   const exe = path.join(context.appOutDir, `${pkg.productFilename}.exe`);
+
+  // Stop the build if any whitelisted PowerShell script is missing from the package.
+  const runner = fs.readFileSync(path.join(__dirname, '..', 'electron', 'powershell', 'runner.ts'), 'utf8');
+  const needed = [...runner.matchAll(/file: '([\w-]+\.ps1)'/g)].map((m) => m[1]);
+  const psDir = path.join(context.appOutDir, 'resources', 'app.asar.unpacked', 'dist-electron', 'powershell');
+  const missing = needed.filter((f) => !fs.existsSync(path.join(psDir, f)));
+  if (!needed.length || missing.length) throw new Error(`PowerShell scripts missing from the package: ${missing.join(', ') || 'none found'}`);
   const version = pkg.version; // e.g. 0.8.0
   const [a, b, c] = version.split('.').map((n) => parseInt(n, 10) || 0);
 
