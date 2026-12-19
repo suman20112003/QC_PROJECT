@@ -105,8 +105,8 @@ API.md                     ERP API reference
 The ERP side lives in the ERP code base, not in this repository:
 
 - the REST API used by the app (`api/qc/`),
-- the database migrations (001–008),
-- the **QC admin screens** at `erp.getitrent.com/qc/`: dashboard, QC sessions with results and photos, supervisor approve / reject, test rules (which tests run, mandatory / critical, limits such as max CPU temperature or min battery health) and QC users and roles.
+- the database migrations (001–009),
+- the **QC module in the ERP menu** (like Purchase): QC Dashboard, QC List, QC Approval Pending, Purchase QC Pending, QC Test Rules and QC Users. Each page, and the Approve / Reject / Excel buttons, is given per user on the normal ERP User Rights screens.
 
 ## Develop
 
