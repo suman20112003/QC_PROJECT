@@ -60,7 +60,7 @@ export function AssetScanPage({ master, user, setStatus, onSessionStarted }: Pro
   }, [setStatus]);
 
   useEffect(() => {
-    if (master && !qcType && master.qc_types[0]) setQcType(master.qc_types[0].code);
+    if (master && !qcType && master.qc_types[0]) setQcType((master.qc_types.find((t) => t.code === 'CUSTOM') ?? master.qc_types[0]).code);
   }, [master, qcType]);
   useEffect(() => { if (!detecting && (!found || manualMode)) scanRef.current?.focus(); }, [detecting, found, manualMode]);
 
