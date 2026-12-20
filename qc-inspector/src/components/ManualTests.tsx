@@ -652,3 +652,90 @@ export function FnKeysTest({ result, save, disabled }: { result?: ResultRow; sav
     </div>
   );
 }
+
+// ------------------------------------------------------------------ microphone recording
+
+/** Records 5 seconds from the microphone with a live level bar, then plays it back. */
+export function MicTest({ result, save, disabled, minLevel = 5 }: { result?: ResultRow; save: Save; disabled: boolean; minLevel?: number }) {
+  const SECONDS = 5;
+  const [state, setState] = useState<'idle' | 'recording' | 'done'>('idle');
+  const [level, setLevel] = useState(0);      // live level 0–100
+  const [peak, setPeak] = useState(0);        // loudest level in the recording
+  const [left, setLeft] = useState(SECONDS);
+  const [url, setUrl] = useState<string | null>(null);
+  const [device, setDevice] = useState('');
+  const [err, setErr] = useState<string | null>(null);
+  const stopRef = useRef<() => void>(() => undefined);
+  useEffect(() => () => stopRef.current(), []);
+  useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
+
+  const record = async () => {
+    setErr(null); setPeak(0); setLevel(0);
+    if (url) { URL.revokeObjectURL(url); setUrl(null); }
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    } catch (e) {
+      setErr(/NotFound|DevicesNotFound/i.test(String((e as Error).name)) ? 'No microphone found on this machine.' : `Microphone not available: ${(e as Error).message}`);
+      return;
+    }
+    setDevice(stream.getAudioTracks()[0]?.label ?? 'Microphone');
+    const ctx = new AudioContext();
+    const an = ctx.createAnalyser(); an.fftSize = 1024;
+    ctx.createMediaStreamSource(stream).connect(an);
+    const buf = new Float32Array(an.fftSize);
+    let max = 0, raf = 0;
+    const tick = () => {
+      an.getFloatTimeDomainData(buf);
+      let sum = 0; for (const v of buf) sum += v * v;
+      const pct = Math.min(100, Math.round(Math.sqrt(sum / buf.length) * 300));
+      max = Math.max(max, pct); setLevel(pct); setPeak(max);
+      raf = requestAnimationFrame(tick);
+    };
+    tick();
+    const chunks: Blob[] = [];
+    const rec = new MediaRecorder(stream);
+    rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+    const started = Date.now();
+    const timer = setInterval(() => setLeft(Math.max(0, SECONDS - Math.floor((Date.now() - started) / 1000))), 200);
+    let finished = false;
+    const finish = () => { if (finished) return; finished = true; clearInterval(timer); cancelAnimationFrame(raf); stream.getTracks().forEach((t) => t.stop()); void ctx.close(); };
+    rec.onstop = () => {
+      finish();
+      const u = URL.createObjectURL(new Blob(chunks, { type: rec.mimeType || 'audio/webm' }));
+      setUrl(u); setState('done'); setLevel(0);
+      void new Audio(u).play().catch(() => undefined);
+    };
+    stopRef.current = () => { if (rec.state === 'recording') rec.stop(); else finish(); };
+    rec.start(); setState('recording'); setLeft(SECONDS);
+    setTimeout(() => { if (rec.state === 'recording') rec.stop(); }, SECONDS * 1000);
+  };
+
+  const heard = peak >= minLevel;
+  const detail = `${device || 'Microphone'} · loudest ${peak}%`;
+  return (
+    <div className="card" style={{ marginBottom: 0 }}>
+      <h3>Microphone {result && <StatusTag status={result.status} />}</h3>
+      <div className="muted small">Click Record and speak normally for {SECONDS} seconds ("one, two, three…"). The recording plays back by itself.</div>
+      <div className="row" style={{ marginTop: 8 }}>
+        <button className="btn primary" disabled={disabled || state === 'recording'} onClick={() => void record()}>
+          {state === 'recording' ? `● Recording… ${left}s` : state === 'done' ? 'Record again' : '● Record'}
+        </button>
+        {url && <audio src={url} controls style={{ height: 32 }} />}
+      </div>
+      <div style={{ marginTop: 8, height: 10, background: '#e3e8ef', borderRadius: 5, overflow: 'hidden' }} aria-label="Sound level">
+        <div style={{ width: `${state === 'recording' ? level : peak}%`, height: '100%', background: heard ? '#2e9d5b' : '#e39b00', transition: 'width 80ms' }} />
+      </div>
+      {state !== 'idle' && <div className="small" style={{ marginTop: 4 }}>{detail}{state === 'done' && (heard ? ' · sound picked up ✔' : ' · almost no sound: speak louder or check the mic')}</div>}
+      {err && <div className="small" style={{ color: '#c62828', marginTop: 4 }}>{err}</div>}
+      <div className="small" style={{ marginTop: 6 }}>Heard your voice clearly in the playback?</div>
+      <div className="decide">
+        {err && <button className="btn sm" disabled={disabled} onClick={() => void save('MIC', { status: 'NA', detected_value: 'No microphone on this machine', remarks: err })}>N/A</button>}
+        <FailWithRemark label="No" disabled={disabled} placeholder="What was wrong? e.g. no sound, noise, very low"
+          onFail={(r) => void save('MIC', { status: 'FAIL', detected_value: `${state === 'done' ? detail : 'Microphone'} · ${r}`.slice(0, 255), remarks: r, result: { peak } })} />
+        <button className="btn sm success" disabled={disabled || state !== 'done' || !heard} title={state !== 'done' ? 'Record first' : !heard ? 'No sound was picked up' : ''}
+          onClick={() => void save('MIC', { status: 'PASS', detected_value: detail.slice(0, 255), expected_value: `Clear recording, level >= ${minLevel}%`, result: { peak, device } })}>Yes</button>
+      </div>
+    </div>
+  );
+}

@@ -30,6 +30,7 @@ By **Get It Rent**. A Windows desktop app that QC technicians use to check lapto
 | Screen brightness | Semi | The app dims the screen to 10 % and brightens it to 100 %; technician confirms |
 | Lid sensor | Semi | Closing the lid puts the laptop to sleep and opening it wakes it; detected by the app |
 | Fn keys | Semi | Volume up / down / mute detected as key presses; brightness keys detected as a brightness change |
+| Microphone | Semi | Records 5 seconds with a live sound-level bar and plays it back; technician confirms |
 
 **Desktop extras**
 
@@ -105,7 +106,7 @@ API.md                     ERP API reference
 The ERP side lives in the ERP code base, not in this repository:
 
 - the REST API used by the app (`api/qc/`),
-- the database migrations (001–009),
+- the database migrations (001–010),
 - the **QC module in the ERP menu** (like Purchase): QC Dashboard, QC List, QC Approval Pending, Purchase QC Pending, QC Test Rules and QC Users. Each page, and the Approve / Reject / Excel buttons, is given per user on the normal ERP User Rights screens.
 
 ## Develop

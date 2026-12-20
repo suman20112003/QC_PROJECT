@@ -772,10 +772,10 @@ app.whenReady().then(() => {
       },
     });
   });
-  // Only our own window, and only what the manual tests need: camera (video, no mic) and full screen.
+  // Only our own window, and only what the manual tests need: camera, microphone (recording test) and full screen.
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb, details) => {
     const ours = !!win && wc === win.webContents && isAppUrl(details.requestingUrl ?? '');
-    const mediaOk = perm === 'media' && (details as { mediaTypes?: string[] }).mediaTypes?.every((m) => m === 'video');
+    const mediaOk = perm === 'media' && (details as { mediaTypes?: string[] }).mediaTypes?.every((m) => m === 'video' || m === 'audio');
     cb(ours && (perm === 'fullscreen' || !!mediaOk));
   });
   session.defaultSession.setPermissionCheckHandler((wc, perm, origin) =>

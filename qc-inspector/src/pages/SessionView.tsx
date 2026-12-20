@@ -3,7 +3,7 @@ import type { DiagProgress, Evaluation, HardwareReport, ResultInput, ResultRow, 
 import { qc } from '../qc';
 import { StatusTag } from '../components/StatusTag';
 import { HardwarePanel } from '../components/HardwarePanel';
-import { BrightnessTest, CameraTest, Checklist, FnKeysTest, LidTest, DisplayOutTest, DisplayTest, FingerprintTest, KeyboardTest, SpeakerTest, TouchpadTest, TouchscreenTest, UsbPortsTest } from '../components/ManualTests';
+import { BrightnessTest, CameraTest, MicTest, Checklist, FnKeysTest, LidTest, DisplayOutTest, DisplayTest, FingerprintTest, KeyboardTest, SpeakerTest, TouchpadTest, TouchscreenTest, UsbPortsTest } from '../components/ManualTests';
 import { runGpuTest } from '../components/gpuTest';
 import { Attachments } from '../components/Attachments';
 
@@ -17,7 +17,7 @@ interface Props {
 }
 
 const AUTO_DIAG = ['CPU', 'RAM', 'SSD', 'CHARGING', 'WIFI'];
-const MANUAL_UI = ['KEYBOARD', 'TOUCHPAD', 'DISPLAY', 'TOUCHSCREEN', 'CAMERA', 'SPEAKER', 'FINGERPRINT', 'USB_PORTS', 'DISPLAY_OUT', 'BRIGHTNESS', 'LID', 'FN_KEYS'];
+const MANUAL_UI = ['KEYBOARD', 'TOUCHPAD', 'DISPLAY', 'TOUCHSCREEN', 'CAMERA', 'SPEAKER', 'FINGERPRINT', 'USB_PORTS', 'DISPLAY_OUT', 'BRIGHTNESS', 'LID', 'FN_KEYS', 'MIC'];
 export const sessionNo = (id: number | string, started: string) => (Number(id) ? `QC-${started.slice(0, 4)}-${String(id).padStart(5, '0')}` : 'QC-(offline)');
 
 /** One QC session, shown as the five steps of the spec (8.4 – 8.8). */
@@ -346,6 +346,7 @@ function ManualStep({ data, byCode, save, submitted, uuid, reload, onNext }: Com
         {has('DISPLAY') && <DisplayTest result={byCode.get('DISPLAY')} save={save} disabled={submitted} />}
         {has('CAMERA') && <CameraTest result={byCode.get('CAMERA')} save={save} disabled={submitted} />}
         {has('SPEAKER') && <SpeakerTest result={byCode.get('SPEAKER')} save={save} disabled={submitted} />}
+        {has('MIC') && <MicTest result={byCode.get('MIC')} save={save} disabled={submitted} minLevel={Number(data.plan.find((p) => p.code === 'MIC')?.thresholds?.min_level_pct) || 5} />}
       </div>
       {has('TOUCHPAD') && <div style={{ marginTop: 14 }}><TouchpadTest result={byCode.get('TOUCHPAD')} save={save} disabled={submitted} /></div>}
       {(has('TOUCHSCREEN') || has('FINGERPRINT')) && (
