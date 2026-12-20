@@ -9,6 +9,7 @@ const common = {
   sourcemap: true,
   external: ['electron', 'better-sqlite3'],
   logLevel: 'info',
+  loader: { '.ps1': 'text' }, // the approved scripts are built into main.js
 };
 
 export async function buildMain() {

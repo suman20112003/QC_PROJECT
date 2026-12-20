@@ -15,6 +15,7 @@ await build({
   alias: { 'electron-log/main': './.test-out/stub-log.js' },
   external: ['electron'],
   logLevel: 'warning',
+  loader: { '.ps1': 'text' },
 });
 execFileSync(process.execPath, [`.test-out/${name}.test.cjs`], { stdio: 'inherit' });
 }

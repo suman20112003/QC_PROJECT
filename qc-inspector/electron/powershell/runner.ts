@@ -1,17 +1,26 @@
 // Runs ONLY the approved PowerShell scripts listed below. No user text ever
 // reaches the command line: callers pass a script name from the whitelist.
 import { spawn } from 'node:child_process';
-import { join } from 'node:path';
 import { logger } from '../services/logger';
 
+// The script text is built into main.js (esbuild text loader), so nothing has to be read from disk:
+// antivirus that removes .ps1 files from the temp folder cannot break the app.
+import identityPs1 from './identity.ps1';
+import hardwarePs1 from './hardware.ps1';
+import healthPs1 from './health.ps1';
+import thermalPs1 from './thermal.ps1';
+import powerPs1 from './power.ps1';
+import brightnessPs1 from './brightness.ps1';
+import brightnessWatchPs1 from './brightness_watch.ps1';
+
 const SCRIPTS = {
-  identity: { file: 'identity.ps1', timeoutMs: 20000 },
-  hardware: { file: 'hardware.ps1', timeoutMs: 90000 }, // battery report + licensing can take a while
-  health: { file: 'health.ps1', timeoutMs: 60000 },     // SMART counters + Wi-Fi networks
-  thermal: { file: 'thermal.ps1', timeoutMs: 15000 },   // polled during the CPU stress test
-  power: { file: 'power.ps1', timeoutMs: 20000 },       // charger + charging state
-  brightness: { file: 'brightness.ps1', timeoutMs: 20000 },             // dim / brighten / restore
-  brightness_watch: { file: 'brightness_watch.ps1', timeoutMs: 30000 }, // Fn brightness keys
+  identity: { file: 'identity.ps1', text: identityPs1, timeoutMs: 20000 },
+  hardware: { file: 'hardware.ps1', text: hardwarePs1, timeoutMs: 90000 }, // battery report + licensing can take a while
+  health: { file: 'health.ps1', text: healthPs1, timeoutMs: 60000 },     // SMART counters + Wi-Fi networks
+  thermal: { file: 'thermal.ps1', text: thermalPs1, timeoutMs: 15000 },   // polled during the CPU stress test
+  power: { file: 'power.ps1', text: powerPs1, timeoutMs: 20000 },       // charger + charging state
+  brightness: { file: 'brightness.ps1', text: brightnessPs1, timeoutMs: 20000 },             // dim / brighten / restore
+  brightness_watch: { file: 'brightness_watch.ps1', text: brightnessWatchPs1, timeoutMs: 30000 }, // Fn brightness keys
 } as const;
 
 export type ScriptName = keyof typeof SCRIPTS;
@@ -27,15 +36,17 @@ export function runScript(name: ScriptName): Promise<unknown> {
   if (!def) return Promise.reject(new PowerShellError(`Script not allowed: ${String(name)}`));
   if (!powershellSupported()) return Promise.reject(new PowerShellError('PowerShell diagnostics need Windows'));
 
-  // In the packaged app the scripts are unpacked from app.asar (powershell.exe cannot read inside it).
-  const scriptPath = join(__dirname, 'powershell', def.file).replace(/app\.asar([\\/])/, 'app.asar.unpacked$1');
   return new Promise((resolve, reject) => {
     const started = Date.now();
+    // The script is sent on stdin and run as one script block (no file on disk, no user text).
     const ps = spawn(
       'powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-NoLogo', '-ExecutionPolicy', 'Bypass', '-File', scriptPath],
+      ['-NoProfile', '-NonInteractive', '-NoLogo', '-ExecutionPolicy', 'Bypass', '-Command',
+        '$s = [Console]::In.ReadToEnd(); & ([scriptblock]::Create($s))'],
       { windowsHide: true, shell: false },
     );
+    ps.stdin.on('error', () => undefined);
+    ps.stdin.end(def.text);
     let out = '';
     let err = '';
     const timer = setTimeout(() => {
