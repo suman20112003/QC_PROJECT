@@ -32,6 +32,7 @@ export function AssetScanPage({ master, user, setStatus, onSessionStarted }: Pro
   const [qcType, setQcType] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notLinked, setNotLinked] = useState(false); // ERP answered 404: these IDs are on no asset
   const [override, setOverride] = useState<string | null>(null); // reason, when a supervisor overrides a mismatch
   const scanRef = useRef<HTMLInputElement>(null);
 
@@ -49,7 +50,7 @@ export function AssetScanPage({ master, user, setStatus, onSessionStarted }: Pro
         if (!alive) return;
         if (r.ok) { setFound(r.data); setStatus(`Identified in ${((performance.now() - t0) / 1000).toFixed(1)} s`); }
         else if (r.offline) { setIsOffline(true); setLookupMsg('No internet: type the asset code from the sticker and continue offline. The ERP checks it when results sync.'); }
-        else setLookupMsg(r.error);
+        else { setNotLinked(r.status === 404); setLookupMsg(r.status === 404 ? r.error : `ERP lookup failed: ${r.error}`); }
       } else {
         setLookupMsg(id.error ?? 'No usable IDs found on this machine.');
       }
@@ -202,7 +203,15 @@ export function AssetScanPage({ master, user, setStatus, onSessionStarted }: Pro
           {!found && (
             <div className="notfound">
               <strong>⚠ Machine not found in ERP</strong><br />
-              {lookupMsg && !isOffline ? (identity?.serial ? <>Serial <span className="mono">{identity.serial}</span> is not linked to any asset.</> : lookupMsg) : lookupMsg}
+              {notLinked && identity?.serial ? <>Serial <span className="mono">{identity.serial}</span> is not linked to any asset.</> : lookupMsg}
+              {!isOffline && identity && (
+                <div className="small muted" style={{ marginTop: 6 }}>
+                  Searched the ERP for: serial <span className="mono">{identity.serial ?? '(none)'}</span>
+                  {identity.asset_tag ? <> · asset tag <span className="mono">{identity.asset_tag}</span></> : null}
+                  {identity.model ? <> · model {identity.model}</> : null}
+                  {identity.error ? <><br />Machine ID error: {identity.error}</> : null}
+                </div>
+              )}
             </div>
           )}
           <form className="scanbox" onSubmit={manualLookup}>
