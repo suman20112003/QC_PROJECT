@@ -49,7 +49,7 @@ export const sessionNo = (id: number | string | null | undefined, started?: stri
   id ? `QC-${(started ?? '').slice(0, 4) || new Date().getFullYear()}-${String(id).padStart(5, '0')}` : 'QC-(not synced yet)';
 
 async function htmlToPdf(html: string, pageSize: Electron.PrintToPDFOptions['pageSize'], landscape = false): Promise<Buffer> {
-  const w = new BrowserWindow({ show: false, webPreferences: { javascript: false, sandbox: true, contextIsolation: true } });
+  const w = new BrowserWindow({ show: false, webPreferences: { partition: 'qc-reports', javascript: false, sandbox: true, contextIsolation: true } });
   try {
     await w.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
     return await w.webContents.printToPDF({ pageSize, landscape, printBackground: true, margins: { marginType: 'none' } });

@@ -12,6 +12,7 @@ import thermalPs1 from './thermal.ps1';
 import powerPs1 from './power.ps1';
 import brightnessPs1 from './brightness.ps1';
 import brightnessWatchPs1 from './brightness_watch.ps1';
+import fingerprintPs1 from './fingerprint.ps1';
 
 const SCRIPTS = {
   identity: { file: 'identity.ps1', text: identityPs1, timeoutMs: 20000 },
@@ -21,6 +22,7 @@ const SCRIPTS = {
   power: { file: 'power.ps1', text: powerPs1, timeoutMs: 20000 },       // charger + charging state
   brightness: { file: 'brightness.ps1', text: brightnessPs1, timeoutMs: 20000 },             // dim / brighten / restore
   brightness_watch: { file: 'brightness_watch.ps1', text: brightnessWatchPs1, timeoutMs: 30000 }, // Fn brightness keys
+  fingerprint: { file: 'fingerprint.ps1', text: fingerprintPs1, timeoutMs: 45000 },        // touch the reader (no set-up)
 } as const;
 
 export type ScriptName = keyof typeof SCRIPTS;

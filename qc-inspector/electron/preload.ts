@@ -49,6 +49,7 @@ const api: QcBridge = {
 
   openFingerprintSettings: () => ipcRenderer.invoke('open:fingerprintSettings'),
   brightnessTest: () => ipcRenderer.invoke('brightness:test'),
+  fingerprintCheck: () => ipcRenderer.invoke('fingerprint:check'),
   brightnessWatch: () => ipcRenderer.invoke('brightness:watch'),
   onPowerEvent: (cb) => {
     const h = (_e: unknown, ev: PowerEvent) => cb(ev);

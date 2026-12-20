@@ -18,7 +18,11 @@ const LAYOUT: K[][] = [
 ];
 // Fn never reaches Windows, so it cannot be tested from software.
 const NOT_TESTABLE = new Set(['Fn']);
-const ALL = LAYOUT.flat().map((k) => k[0]).filter((c) => !NOT_TESTABLE.has(c));
+const ALL_KEYS = LAYOUT.flat().map((k) => k[0]).filter((c) => !NOT_TESTABLE.has(c));
+const label = (c: string) => LAYOUT.flat().find((k) => k[0] === c)?.[1] ?? c;
+// Keys some laptops put on the F-row (or as extra keys). They prove the key works but are not F1-F12.
+const SPECIAL_RE = /^(Audio|Media|Brightness|Launch|Browser|Mic|Lang|Zoom|Power|Sleep|WakeUp|Eject|Help|Print|Select|Open|Find|Again|Undo|Copy|Paste|Cut|Props|ContextMenu|PrintScreen|ScrollLock|Pause|Insert|Home|End|PageUp|PageDown|NumLock|Numpad|F1[3-9]|F2[0-4])/;
+const prettySpecial = (k: string) => k.replace(/^Audio/, '').replace(/([a-z])([A-Z0-9])/g, '$1 $2');
 
 export function KeyboardTest({ result, save, disabled }: { result?: ResultRow; save: Save; disabled: boolean }) {
   const [pressed, setPressed] = useState<Set<string>>(new Set());
@@ -27,6 +31,8 @@ export function KeyboardTest({ result, save, disabled }: { result?: ResultRow; s
   const [active, setActive] = useState(false);
   const [busy, setBusy] = useState(false);
   const [fnLock, setFnLock] = useState(false);
+  const [absent, setAbsent] = useState<Set<string>>(new Set());   // not on this keyboard
+  const [special, setSpecial] = useState<Set<string>>(new Set()); // volume, brightness, media... keys seen
   const box = useRef<HTMLDivElement>(null);
 
   const onKey = (e: ReactKeyboardEvent) => {
@@ -34,23 +40,33 @@ export function KeyboardTest({ result, save, disabled }: { result?: ResultRow; s
     const code = e.code === 'MetaRight' ? 'MetaLeft' : e.code;
     // Fn lock on: the F-row sends volume/brightness/media keys instead of F1-F12.
     if (/^(Audio|Media|Brightness|Launch|BrowserHome|Browser)/.test(code) || /^(Audio|Media|Brightness|Launch)/.test(e.key)) setFnLock(true);
+    const sp = SPECIAL_RE.test(code) ? code : SPECIAL_RE.test(e.key) ? e.key : (!code || code === 'Unidentified') && e.key && e.key !== 'Unidentified' && e.key.length > 1 ? e.key : null;
+    if (sp && !ALL_KEYS.includes(sp)) setSpecial((x) => (x.has(sp) ? x : new Set(x).add(sp)));
     setLast(code);
     setPressed((p) => (p.has(code) ? p : new Set(p).add(code)));
   };
-  const toggleBad = (code: string) => setBad((b) => { const n = new Set(b); if (n.has(code)) n.delete(code); else n.add(code); return n; });
+  // Right-click: normal -> faulty (red) -> not on this keyboard (grey, left out) -> normal.
+  const cycle = (code: string) => {
+    if (bad.has(code)) { setBad((b) => { const n = new Set(b); n.delete(code); return n; }); setAbsent((a) => new Set(a).add(code)); }
+    else if (absent.has(code)) setAbsent((a) => { const n = new Set(a); n.delete(code); return n; });
+    else setBad((b) => new Set(b).add(code));
+  };
+  const ALL = ALL_KEYS.filter((c) => !absent.has(c));
 
   const done = ALL.filter((c) => pressed.has(c)).length;
   const allPressed = done === ALL.length;
-  const badLabels = [...bad].map((c) => LAYOUT.flat().find((k) => k[0] === c)?.[1] ?? c);
+  const badLabels = [...bad].map(label);
+  const absentLabels = [...absent].map(label);
 
   const mark = async (status: 'PASS' | 'FAIL') => {
     setBusy(true);
-    const missing = ALL.filter((c) => !pressed.has(c)).map((c) => LAYOUT.flat().find((k) => k[0] === c)?.[1] ?? c);
+    const missing = ALL.filter((c) => !pressed.has(c)).map(label);
     await save('KEYBOARD', {
       status,
-      detected_value: status === 'PASS' ? `${done}/${ALL.length} keys` : `${done}/${ALL.length} keys${badLabels.length ? ` · faulty: ${badLabels.join(' ')}` : ''}${missing.length ? ` · not pressed: ${missing.slice(0, 12).join(' ')}` : ''}`,
+      detected_value: (status === 'PASS' ? `${done}/${ALL.length} keys` : `${done}/${ALL.length} keys${badLabels.length ? ` · faulty: ${badLabels.join(' ')}` : ''}${missing.length ? ` · not pressed: ${missing.slice(0, 12).join(' ')}` : ''}`)
+        + (absentLabels.length ? ` · not on this keyboard: ${absentLabels.join(' ')}` : '') + (special.size ? ` · special keys: ${special.size}` : ''),
       expected_value: 'All keys',
-      result: { pressed: [...pressed], faulty: [...bad], not_testable: [...NOT_TESTABLE] },
+      result: { pressed: [...pressed], faulty: [...bad], not_on_keyboard: [...absent], special_keys: [...special], not_testable: [...NOT_TESTABLE] },
       remarks: badLabels.length ? `Faulty keys: ${badLabels.join(', ')}` : undefined,
     });
     setBusy(false);
@@ -68,16 +84,20 @@ export function KeyboardTest({ result, save, disabled }: { result?: ResultRow; s
         {LAYOUT.map((row, i) => (
           <div key={i} className="krow">
             {row.map(([code, label, grow]) => (
-              <div key={code} title={NOT_TESTABLE.has(code) ? 'Cannot be read by Windows: check by hand' : 'Right-click to mark faulty'}
+              <div key={code} title={NOT_TESTABLE.has(code) ? 'Cannot be read by Windows: check by hand' : /^F\d+$/.test(code) ? 'Click to confirm (special function works) · right-click: faulty / not on this keyboard' : 'Right-click: faulty, then not on this keyboard'}
                 onClick={() => { if (/^F\d+$/.test(code) && !NOT_TESTABLE.has(code)) setPressed((p) => new Set(p).add(code)); }}
-                onContextMenu={(e) => { e.preventDefault(); if (!NOT_TESTABLE.has(code)) toggleBad(code); }}
-                className={`key ${NOT_TESTABLE.has(code) ? 'na' : bad.has(code) ? 'bad' : pressed.has(code) ? 'on' : ''} ${last === code ? 'last' : ''}`}
+                onContextMenu={(e) => { e.preventDefault(); if (!NOT_TESTABLE.has(code)) cycle(code); }}
+                className={`key ${NOT_TESTABLE.has(code) || absent.has(code) ? 'na' : bad.has(code) ? 'bad' : pressed.has(code) ? 'on' : ''} ${last === code ? 'last' : ''}`}
                 style={{ flex: grow ?? 1 }}>{label}</div>
             ))}
           </div>
         ))}
         {/* Always rendered (only hidden) so the buttons below never move while the box loses focus. */}
-        <div className="muted small" style={{ textAlign: 'center', visibility: active ? 'hidden' : 'visible' }}>Click here, then press every key. Right-click a key to mark it faulty.</div>
+        <div className="muted small" style={{ textAlign: 'center', visibility: active ? 'hidden' : 'visible' }}>Click here, then press every key. Right-click a key once: faulty; twice: not on this keyboard.</div>
+      </div>
+      <div className="small muted" style={{ marginTop: 6 }}>
+        <b>F1–F12 with special functions</b> (volume, brightness, mute, airplane mode…): press the key. If its function works on screen, <b>click that F-key</b> above to confirm it.
+        {special.size > 0 && <> · Special keys detected: <b>{[...special].map(prettySpecial).join(', ')}</b></>}
       </div>
       {fnLock && (
         <div className="small" style={{ marginTop: 8, padding: '8px 10px', borderRadius: 6, background: '#fff4e0', color: '#7a4b00' }}>
@@ -90,8 +110,9 @@ export function KeyboardTest({ result, save, disabled }: { result?: ResultRow; s
         <span className="legend"><span className="sw" style={{ background: '#c9f0d6', color: '#0b5d32' }}>green</span> pressed</span>
         <span className="legend"><span className="sw" style={{ background: '#eef1f5' }}>white</span> not yet</span>
         <span className="legend"><span className="sw" style={{ background: '#fce8e6', color: '#b3261e' }}>red</span> faulty</span>
+        <span className="legend"><span className="sw" style={{ background: '#f1f4f8', color: '#9aa6b6' }}>grey</span> not on this keyboard</span>
         <span className="spacer" />
-        <button className="btn" disabled={disabled} onClick={() => { setPressed(new Set()); setBad(new Set()); setLast(null); }}>Reset</button>
+        <button className="btn" disabled={disabled} onClick={() => { setPressed(new Set()); setBad(new Set()); setAbsent(new Set()); setSpecial(new Set()); setLast(null); }}>Reset</button>
         <button className="btn danger" disabled={disabled || busy} onClick={() => void mark('FAIL')}>Mark FAIL</button>
         <button className="btn success" disabled={disabled || busy || !allPressed || bad.size > 0} onClick={() => void mark('PASS')}
           title={allPressed ? '' : 'PASS is enabled only when every key has been pressed'}>Mark PASS</button>
@@ -411,7 +432,30 @@ export function TouchscreenTest({ result, save, disabled }: { result?: ResultRow
 export function FingerprintTest({ result, save, disabled, openSettings }: { result?: ResultRow; save: Save; disabled: boolean; openSettings: () => void }) {
   const [opened, setOpened] = useState(false);
   const [forced, setForced] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
   const notPresent = result?.status === 'NA' && !forced;
+  const reader = result?.detected_value && result.status === 'PENDING' ? result.detected_value : 'Fingerprint reader';
+
+  // Quick check: a small window asks for a touch; Windows reports it (no Windows Hello set-up needed).
+  const quick = async () => {
+    setChecking(true); setMsg(null);
+    const r = await qc.fingerprintCheck();
+    setChecking(false);
+    if (!r.ok) { setMsg(r.error); return; }
+    const d = r.data;
+    if (d.ok) {
+      setMsg('Finger detected by the reader ✔');
+      void save('FINGERPRINT', { status: 'PASS', detected_value: `${reader} · finger detected (quick check)`.slice(0, 255), expected_value: 'Reader detects a finger', result: { source: 'auto', check: d } });
+      return;
+    }
+    setMsg(d.outcome === 'timeout' ? 'No touch detected in 25 seconds. Try again, or use the Windows set-up below.'
+      : d.outcome === 'closed' ? 'The check window was closed. Try again.'
+      : d.outcome === 'open' ? `Windows could not open the fingerprint reader (code ${d.code}). The driver may be missing: check Drivers, or use the Windows set-up below.`
+      : d.outcome === 'locate' ? `The reader reported an error (code ${d.code}). Try again, or use the Windows set-up below.`
+      : `Quick check not possible here: ${d.error ?? 'unknown error'}. Use the Windows set-up below.`);
+  };
+
   return (
     <div className="card" style={{ marginBottom: 0 }}>
       <h3>Fingerprint {result && <StatusTag status={result.status} />}</h3>
@@ -422,14 +466,21 @@ export function FingerprintTest({ result, save, disabled, openSettings }: { resu
         </>
       ) : (
         <>
-          <div className="muted small">{result?.detected_value && result.status === 'PENDING' ? result.detected_value : 'Reader'} · Windows Hello opens: touch the reader a few times. If Windows accepts the finger, it works. Remove the finger afterwards.</div>
-          <button className="btn primary" style={{ marginTop: 8 }} disabled={disabled} onClick={() => { openSettings(); setOpened(true); }}>Open fingerprint set-up</button>
+          <div className="muted small">{reader} · Click Quick check, then touch the sensor once. No set-up needed.</div>
+          <button className="btn primary" style={{ marginTop: 8 }} disabled={disabled || checking} onClick={() => void quick()}>{checking ? 'Touch the sensor now…' : 'Quick check'}</button>
+          {msg && <div className="small" style={{ marginTop: 4 }}>{msg}</div>}
+          <details style={{ marginTop: 8 }}>
+            <summary className="small muted" style={{ cursor: 'pointer' }}>Quick check not working? Use the Windows set-up</summary>
+            <div className="muted small" style={{ marginTop: 4 }}>Windows Hello opens: touch the reader a few times. If Windows accepts the finger, it works. Remove the finger afterwards.</div>
+            <button className="btn" style={{ marginTop: 6 }} disabled={disabled} onClick={() => { openSettings(); setOpened(true); }}>Open fingerprint set-up</button>
+          </details>
           <div className="small" style={{ marginTop: 6 }}>Finger recognised?</div>
           <div className="decide">
-            <FailWithRemark label="No" disabled={disabled || !opened} placeholder="Not detected, error message…"
+            <FailWithRemark label="No" disabled={disabled} placeholder="Not detected, error message…"
               onFail={(r) => void save('FINGERPRINT', { status: 'FAIL', detected_value: `Not recognised: ${r}`.slice(0, 255), remarks: r })} />
             <button className="btn sm success" disabled={disabled || !opened}
-              onClick={() => void save('FINGERPRINT', { status: 'PASS', detected_value: 'Finger recognised', expected_value: 'Reader works' })}>Yes</button>
+              title={opened ? '' : 'Use Quick check (passes by itself), or open the Windows set-up first'}
+              onClick={() => void save('FINGERPRINT', { status: 'PASS', detected_value: 'Finger recognised (Windows set-up)', expected_value: 'Reader works' })}>Yes</button>
           </div>
         </>
       )}

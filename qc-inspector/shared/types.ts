@@ -158,6 +158,7 @@ export interface AttachmentRow {
   parameter_code: string | null; uploaded_at: string; uploaded_by: string | null; queued?: boolean;
 }
 export interface UsbEvent { type: 'in' | 'out'; drive: string; at: number }
+export interface FingerprintCheck { supported: boolean; ok: boolean; outcome: 'ok' | 'timeout' | 'closed' | 'open' | 'locate' | 'error'; code: string | null; error?: string }
 export interface PowerEvent { type: 'suspend' | 'resume' | 'lock-screen' | 'unlock-screen'; at: number }
 export interface BrightnessResult { supported: boolean; error?: string; original?: number; seen?: number[]; start?: number; levels?: number[] }
 export interface DisplayInfo { id: number; internal: boolean; primary: boolean; label: string; width: number; height: number; hz: number }
@@ -209,6 +210,8 @@ export interface QcBridge {
   openFingerprintSettings(): Promise<Res<null>>;
   /** Laptop tests: brightness dim/brighten, Fn brightness keys (15 s watch), lid close = sleep/wake. */
   brightnessTest(): Promise<Res<BrightnessResult>>;
+  /** Fingerprint quick check: waits up to 25 s for a finger on the reader. */
+  fingerprintCheck(): Promise<Res<FingerprintCheck>>;
   brightnessWatch(): Promise<Res<BrightnessResult>>;
   onPowerEvent(cb: (e: PowerEvent) => void): () => void;
   attachPhoto(sessionUuid: string, jpegDataUrl: string, meta: { parameter?: string; note?: string }): Promise<Res<{ queued: boolean }>>;

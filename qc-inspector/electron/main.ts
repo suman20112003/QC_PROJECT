@@ -179,7 +179,7 @@ async function uploadAttachment(uuid: string, fileName: string, data: Buffer, me
  * silently to it; otherwise the Windows print dialog opens.
  */
 async function printHtml(html: string, printer: string | null, pageSize: Electron.WebContentsPrintOptions['pageSize']): Promise<Res<{ path: string }>> {
-  const w = new BrowserWindow({ show: false, webPreferences: { javascript: false, sandbox: true } });
+  const w = new BrowserWindow({ show: false, webPreferences: { partition: 'qc-reports', javascript: false, sandbox: true } });
   try {
     await w.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
     const known = printer ? (await w.webContents.getPrintersAsync()).some((p) => p.name === printer) : false;
@@ -259,7 +259,7 @@ function registerIpc() {
     for (const [k, v] of Object.entries(p.data)) if (v) qs.set(k, v);
     if ([...qs.keys()].length === 0) return bad('Nothing to look up');
     const r = await api.request('GET', `/assets/lookup?${qs}`);
-    return r.ok ? { ok: true, data: { matched_by: r.data.matched_by, asset: r.data.asset } } : r;
+    return r.ok ? { ok: true, data: { matched_by: r.data.matched_by, asset: r.data.asset, last_qc: r.data.last_qc ?? null } } : r;
   });
 
   handle('session:create', async (input: unknown) => {
@@ -461,6 +461,11 @@ function registerIpc() {
     try { return { ok: true, data: await runScript('brightness_watch') }; } catch (e) { return bad(`Brightness watch failed: ${(e as Error).message}`); }
   });
 
+  // Fingerprint quick check: a finger on the reader is enough (no Windows Hello set-up).
+  handle('fingerprint:check', async () => {
+    if (!powershellSupported()) return { ok: true, data: { supported: false, ok: false, outcome: 'error', code: null, error: 'Needs Windows' } };
+    try { return { ok: true, data: await runScript('fingerprint') }; } catch (e) { return bad(`Fingerprint check failed: ${(e as Error).message}`); }
+  });
   handle('open:fingerprintSettings', () => { if (process.platform === 'win32') void shell.openExternal('ms-settings:signinoptions-launchfingerprintenrollment'); return { ok: true, data: null }; });
 
   // Photos and files for a session (stored on the ERP; queued when offline).
