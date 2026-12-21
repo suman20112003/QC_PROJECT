@@ -178,6 +178,10 @@ export interface QcBridge {
   qrLoginStart(): Promise<Res<{ image: string; ttl: number }>>;
   qrLoginPoll(): Promise<Res<{ status: string; user?: User }>>;
   logout(): Promise<void>;
+  /** How this copy runs and how many results are still unsent (Finish and remove is blocked while > 0). */
+  removeInfo(): Promise<Res<{ kind: 'single-file' | 'usb-folder' | 'installed' | 'dev'; pending: number }>>;
+  /** Logs out, deletes all local data and the app itself, then closes. */
+  finishAndRemove(): Promise<Res<null>>;
   currentUser(): Promise<User | null>;
 
   getMaster(): Promise<Res<Master>>;

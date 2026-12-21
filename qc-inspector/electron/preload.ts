@@ -12,6 +12,8 @@ const api: QcBridge = {
   qrLoginStart: () => ipcRenderer.invoke('auth:qrStart'),
   qrLoginPoll: () => ipcRenderer.invoke('auth:qrPoll'),
   logout: () => ipcRenderer.invoke('auth:logout'),
+  removeInfo: () => ipcRenderer.invoke('app:removeInfo'),
+  finishAndRemove: () => ipcRenderer.invoke('app:finishRemove'),
   currentUser: () => ipcRenderer.invoke('auth:current'),
 
   getMaster: () => ipcRenderer.invoke('master:get'),

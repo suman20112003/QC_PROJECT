@@ -14,6 +14,7 @@ import { LABEL_SIZES, dataDir, loadSettings, savePrinters, saveServerUrl, saveSs
 import { evalCharging, evalCpu, evalRam, evalSsd, evalWifi, readHealth, runChargeTest, runCpuStress, runDiskSpeed, runMemTest, type Abort, type HealthReport } from './diagnostics/advanced';
 import { LABEL_MM, htmlToPdf, historyExcel, setReportServer, historyPdf, labelHtml, reportsDir, sessionReportHtml, sessionReportPdf } from './reports/reports';
 import { logger } from './services/logger';
+import { cleanTemp, finishAndRemove, installKind } from './services/remove';
 import { detectIdentity } from './diagnostics/identity';
 import { scanHardware } from './diagnostics/hardware';
 import { evaluate, snapshotFromReport } from './diagnostics/evaluate';
@@ -270,7 +271,17 @@ function registerIpc() {
     } else if (r.data.status === 'expired' || r.data.status === 'denied') qrPending = null;
     return r;
   });
-  handle('auth:logout', () => { reconnect = null; return api.logout(); });
+  handle('auth:logout', async () => { reconnect = null; cleanTemp(reportsDir()); return api.logout(); });
+  // Finish and remove: everything this app left on the PC, then the app itself.
+  handle('app:removeInfo', () => ({ ok: true, data: { kind: installKind(), pending: queue.state().pending } }));
+  handle('app:finishRemove', async () => {
+    const st = queue.state();
+    if (st.pending > 0) return bad(`${st.pending} result(s) are not sent to the ERP yet. Connect to the internet and press Sync now first.`);
+    try { await api.logout(); } catch { /* offline: the token expires by itself */ }
+    queue.close();
+    finishAndRemove({ dataDir: dataDir(), reportsDir: reportsDir() });
+    return { ok: true, data: null };
+  });
   handle('auth:current', () => api.currentUser);
 
   handle('master:get', async () => {
@@ -839,6 +850,7 @@ app.on('second-instance', () => {
   if (win) { if (win.isMinimized()) win.restore(); win.focus(); }
 });
 app.on('window-all-closed', () => {
+  try { cleanTemp(reportsDir()); } catch { /* ignore */ }
   queue?.close();
   app.quit();
 });

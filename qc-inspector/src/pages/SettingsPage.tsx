@@ -77,6 +77,7 @@ export function SettingsPage({ user, version, queue, onQueue, onLogout }: Props)
           {queue.lastError && !queue.online && <p className="muted small">{queue.lastError}</p>}
           <button className="btn primary" onClick={() => void qc.syncNow().then(onQueue)}>Sync now</button>
         </section>
+        <FinishAndRemove pending={queue.pending} />
         <section className="card">
           <h3>Account and about</h3>
           <p>{user.name} · {user.role[0] + user.role.slice(1).toLowerCase()}{user.offline ? ' · offline login' : ''}<br />Version {version}{s?.portable ? ' · portable' : ''}</p>
@@ -133,6 +134,30 @@ function PrinterCard({ s, onSaved, onError }: { s: Settings; onSaved: (s: Settin
         <button className="btn sm primary" disabled={!dirty} onClick={() => void save()}>Save</button>
       </div>
       <p className="muted small">With a printer chosen, labels and reports print straight away without the dialog.</p>
+    </section>
+  );
+}
+
+/** Remove everything QC Inspector left on this PC (reports, logs, cache, saved login) and the app itself. */
+function FinishAndRemove({ pending }: { pending: number }) {
+  const [kind, setKind] = useState<string>('');
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { void qc.removeInfo().then((r) => { if (r.ok) setKind(r.data.kind); }); }, []);
+  const what = kind === 'installed' ? 'uninstalls QC Inspector' : kind === 'usb-folder' ? 'deletes the QC Inspector folder' : kind === 'single-file' ? 'deletes the QC Inspector .exe' : 'deletes the local data';
+  const go = async () => {
+    if (!window.confirm(`Finish and remove?\n\nThis logs you out, deletes all QC Inspector files on this PC (reports, logs, saved login) and ${what}. The QC results already in the ERP are kept.`)) return;
+    setBusy(true); setErr(null);
+    const r = await qc.finishAndRemove();
+    if (!r.ok) { setBusy(false); setErr(r.error); }
+  };
+  return (
+    <section className="card">
+      <h3>Finish and remove</h3>
+      <p>When QC work on this PC is done: logs out, deletes everything QC Inspector saved here and {what}. Results in the ERP are kept.</p>
+      {pending > 0 && <div className="alert warn">{pending} result(s) still need to be sent to the ERP. Press Sync now first.</div>}
+      {err && <div className="alert error">{err}</div>}
+      <button className="btn danger" disabled={busy || pending > 0} onClick={() => void go()}>{busy ? 'Removing…' : 'Finish and remove'}</button>
     </section>
   );
 }
