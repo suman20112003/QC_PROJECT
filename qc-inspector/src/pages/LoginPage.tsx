@@ -17,6 +17,7 @@ export function LoginPage({ version, server, notice, onLogin, onServerChange }: 
   const [showServer, setShowServer] = useState(false);
   const [serverInput, setServerInput] = useState(server);
   const [online, setOnline] = useState<boolean | null>(null);
+  const [qrMode, setQrMode] = useState(false);
   const userRef = useRef<HTMLInputElement>(null);
   const passRef = useRef<HTMLInputElement>(null);
 
@@ -44,6 +45,8 @@ export function LoginPage({ version, server, notice, onLogin, onServerChange }: 
     if (r.ok) { onServerChange(r.data.serverUrl); setShowServer(false); setError(null); }
     else setError(r.error);
   };
+
+  if (qrMode) return <QrLogin version={version} onLogin={onLogin} onBack={() => setQrMode(false)} />;
 
   const host = (() => { try { return new URL(server).host; } catch { return server; } })();
 
@@ -80,7 +83,8 @@ export function LoginPage({ version, server, notice, onLogin, onServerChange }: 
             {error && <div className="alert error">{error}</div>}
             <div><button className="btn primary" style={{ padding: '8px 30px' }} disabled={busy || !username || !password}>{busy ? 'Signing in…' : 'Sign in'}</button></div>
             <div className="muted">or <button type="button" className="link" style={{ fontWeight: 700 }}
-              onClick={() => { setBadgeMode(true); setUsername(''); userRef.current?.focus(); }}>scan your employee badge</button></div>
+              onClick={() => { setBadgeMode(true); setUsername(''); userRef.current?.focus(); }}>scan your employee badge</button>
+              {' '}or <button type="button" className="link" style={{ fontWeight: 700 }} disabled={online === false} onClick={() => setQrMode(true)}>sign in with the GIR One app (QR)</button></div>
 
             {showServer && (
               <div className="card" style={{ marginTop: 6 }}>
@@ -94,6 +98,73 @@ export function LoginPage({ version, server, notice, onLogin, onServerChange }: 
               </div>
             )}
           </form>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** QR login: the technician scans this with GIR One (Me → Log in to web) and taps Approve. */
+function QrLogin({ version, onLogin, onBack }: { version: string; onLogin: (u: User) => void; onBack: () => void }) {
+  const [image, setImage] = useState<string | null>(null);
+  const [state, setState] = useState<'loading' | 'waiting' | 'scanned' | 'expired' | 'denied' | 'error'>('loading');
+  const [error, setError] = useState<string | null>(null);
+  const [round, setRound] = useState(0);
+
+  useEffect(() => {
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    setState('loading'); setImage(null); setError(null);
+    void (async () => {
+      const r = await qc.qrLoginStart();
+      if (!alive) return;
+      if (!r.ok) { setState('error'); setError(r.error); return; }
+      setImage(r.data.image); setState('waiting');
+      const until = Date.now() + r.data.ttl * 1000;
+      const poll = async () => {
+        if (!alive) return;
+        const p = await qc.qrLoginPoll();
+        if (!alive) return;
+        if (!p.ok) { setState('error'); setError(p.error); return; }
+        if (p.data.status === 'approved' && p.data.user) { onLogin(p.data.user); return; }
+        if (p.data.status === 'denied') { setState('denied'); return; }
+        if (p.data.status === 'expired' || Date.now() > until) { setState('expired'); return; }
+        if (p.data.status === 'scanned') setState('scanned');
+        timer = setTimeout(poll, 2000);
+      };
+      timer = setTimeout(poll, 2000);
+    })();
+    return () => { alive = false; if (timer) clearTimeout(timer); };
+  }, [round]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const over = state === 'expired' ? 'QR code expired' : state === 'denied' ? 'Login denied on the phone' : null;
+  return (
+    <div className="login-screen">
+      <div className="login-win">
+        <div className="wbar">QC Inspector</div>
+        <div className="login-body">
+          <div className="login-left">
+            <img src="./logo.png" alt="Get It Rent" style={{ width: 170, borderRadius: 8, marginBottom: 16 }} />
+            <h1>QC Inspector</h1>
+            <div className="sub">Hardware Quality Control · Get It Rent</div>
+            <div className="meta">App version {version}</div>
+          </div>
+          <div className="login-right" style={{ alignItems: 'center', textAlign: 'center' }}>
+            <h2>Sign in with the GIR One app</h2>
+            <div className="muted">On your phone: GIR One → Me → <b>Log in to web (scan QR)</b>, scan this code, then tap <b>Approve</b>.</div>
+            <div style={{ position: 'relative', width: 220, height: 220, margin: '8px auto', background: '#fff', borderRadius: 10, border: '1px solid #d6dde8' }}>
+              {image && <img src={image} alt="QR code" style={{ width: '100%', height: '100%', opacity: over ? 0.15 : 1 }} />}
+              {state === 'loading' && <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}>Loading…</div>}
+              {over && (
+                <button type="button" className="btn primary" style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%,-50%)' }}
+                  onClick={() => setRound((n) => n + 1)}>{over} · New code</button>
+              )}
+            </div>
+            {state === 'waiting' && <div className="muted">Waiting for the scan… (code valid for 2 minutes)</div>}
+            {state === 'scanned' && <div className="alert info">Scanned. Tap <b>Approve</b> on your phone.</div>}
+            {state === 'error' && <><div className="alert error">{error}</div><button type="button" className="btn" onClick={() => setRound((n) => n + 1)}>Try again</button></>}
+            <div><button type="button" className="link" style={{ fontWeight: 700 }} onClick={onBack}>← Use username and password</button></div>
+          </div>
         </div>
       </div>
     </div>

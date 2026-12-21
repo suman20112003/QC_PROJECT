@@ -174,6 +174,9 @@ export interface QcBridge {
   setServerUrl(url: string): Promise<Res<Settings>>;
 
   login(username: string, password: string): Promise<Res<User>>;
+  /** QR login with the GIR One app: picture of the QR code, then poll until approved. */
+  qrLoginStart(): Promise<Res<{ image: string; ttl: number }>>;
+  qrLoginPoll(): Promise<Res<{ status: string; user?: User }>>;
   logout(): Promise<void>;
   currentUser(): Promise<User | null>;
 

@@ -101,6 +101,25 @@ class QcApi {
     return { ok: true, data: this.user };
   }
 
+  /** QR login, step 1: a one-time code for the GIR One app to scan. */
+  async qrNew(deviceName: string): Promise<Res<{ code: string; secret: string; ttl: number; qr_text: string }>> {
+    const res = await this.request<{ code: string; secret: string; ttl: number; qr_text: string }>('POST', '/auth/qr/new', { device_name: deviceName, app_version: this.appVersion }, false);
+    return res;
+  }
+
+  /** QR login, step 2 (polled): once approved on the phone, this logs the app in. */
+  async qrStatus(code: string, secret: string, deviceName: string): Promise<Res<{ status: string; user?: User }>> {
+    const res = await this.request<{ status: string }>('POST', '/auth/qr/status', { code, secret, device_name: deviceName, app_version: this.appVersion }, false);
+    if (!res.ok) return res;
+    if (res.data.status !== 'approved') return { ok: true, data: { status: res.data.status } };
+    const parsed = LoginSchema.safeParse(res.data);
+    if (!parsed.success) return { ok: false, error: 'Unexpected answer from server' };
+    this.token = parsed.data.token;
+    this.user = parsed.data.user;
+    logger.info(`[api] logged in by QR as ${this.user.username} (${this.user.role})`);
+    return { ok: true, data: { status: 'approved', user: this.user } };
+  }
+
   async logout() {
     if (this.token) await this.request('POST', '/auth/logout');
     this.clearAuth();

@@ -5,6 +5,7 @@ import { basename, extname } from 'node:path';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
+import QRCode from 'qrcode';
 import type { DiagProgress, Evaluation, HardwareReport, HistoryRow, Master, PlanItem, ResultInput, Res, SessionDetail } from '../shared/types';
 import { createApi } from './services/api';
 import { OfflineQueue } from './services/offlineQueue';
@@ -246,6 +247,28 @@ function registerIpc() {
     // The ERP said no (wrong password / access removed): the offline copy must not keep working.
     if (res.status === 401 || res.status === 403) offline.forget(name);
     return res;
+  });
+  // QR login with the GIR One app. The secret stays here; the screen only gets the picture.
+  let qrPending: { code: string; secret: string } | null = null;
+  handle('auth:qrStart', async () => {
+    const r = await api.qrNew(hostname());
+    if (!r.ok) { qrPending = null; return r.offline ? bad('No internet: QR login needs the ERP. Use username and password.') : r; }
+    qrPending = { code: r.data.code, secret: r.data.secret };
+    const image = await QRCode.toDataURL(r.data.qr_text, { margin: 1, width: 240, errorCorrectionLevel: 'M' });
+    return { ok: true, data: { image, ttl: r.data.ttl } };
+  });
+  handle('auth:qrPoll', async () => {
+    if (!qrPending) return { ok: true, data: { status: 'expired' } };
+    const r = await api.qrStatus(qrPending.code, qrPending.secret, hostname());
+    if (!r.ok) return r.offline ? { ok: true, data: { status: 'waiting' } } : r;
+    if (r.data.status === 'approved' && r.data.user) {
+      qrPending = null;
+      reconnect = null;
+      queue.setOnline(true);
+      void refreshOfflineCache();
+      void queue.flush();
+    } else if (r.data.status === 'expired' || r.data.status === 'denied') qrPending = null;
+    return r;
   });
   handle('auth:logout', () => { reconnect = null; return api.logout(); });
   handle('auth:current', () => api.currentUser);

@@ -9,6 +9,8 @@ const api: QcBridge = {
   setServerUrl: (url) => ipcRenderer.invoke('settings:setServerUrl', String(url)),
 
   login: (username, password) => ipcRenderer.invoke('auth:login', String(username), String(password)),
+  qrLoginStart: () => ipcRenderer.invoke('auth:qrStart'),
+  qrLoginPoll: () => ipcRenderer.invoke('auth:qrPoll'),
   logout: () => ipcRenderer.invoke('auth:logout'),
   currentUser: () => ipcRenderer.invoke('auth:current'),
 
