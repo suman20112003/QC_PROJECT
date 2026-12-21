@@ -17,7 +17,7 @@ export type View =
   | { name: 'reports' }
   | { name: 'settings' };
 
-const ROLE = { TECHNICIAN: 'Technician', SUPERVISOR: 'Supervisor', ADMIN: 'Admin' } as const;
+const ROLE = { TECHNICIAN: 'Technician', SUPERVISOR: 'Supervisor', ADMIN: 'Admin', VENDOR: 'Vendor' } as const;
 
 export function App() {
   const [user, setUser] = useState<User | null>(null);

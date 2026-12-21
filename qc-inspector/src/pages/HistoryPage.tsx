@@ -18,7 +18,7 @@ export function HistoryPage({ user, go }: { user: User; go: (v: View) => void })
   const [rows, setRows] = useState<HistoryRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const isSup = user.role !== 'TECHNICIAN';
+  const isSup = user.role === 'SUPERVISOR' || user.role === 'ADMIN';
 
   const load = useCallback(async (filter: HistoryFilter) => {
     setError(null);

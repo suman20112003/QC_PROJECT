@@ -8,7 +8,7 @@ const UserSchema = z.object({
   uid: z.coerce.number(),
   username: z.string(),
   name: z.string(),
-  role: z.enum(['TECHNICIAN', 'SUPERVISOR', 'ADMIN']),
+  role: z.enum(['TECHNICIAN', 'SUPERVISOR', 'ADMIN', 'VENDOR']),
 });
 const LoginSchema = z.object({ ok: z.literal(true), token: z.string().min(20), expires_at: z.string(), user: UserSchema });
 

@@ -1,6 +1,6 @@
 // Types shared by the main process and the React UI.
 
-export type Role = 'TECHNICIAN' | 'SUPERVISOR' | 'ADMIN';
+export type Role = 'TECHNICIAN' | 'SUPERVISOR' | 'ADMIN' | 'VENDOR';
 export type ResultStatus = 'PASS' | 'FAIL' | 'NA' | 'PENDING';
 export type FinalStatus = 'PASS' | 'FAIL' | 'DOA' | 'PENDING';
 export type MatchBy = 'ASSET_TAG' | 'SERIAL' | 'BOARD_SERIAL' | 'UUID' | 'MANUAL';

@@ -86,6 +86,7 @@ export function AssetScanPage({ master, user, setStatus, onSessionStarted }: Pro
   const modelCheck = found && !found.offline ? cmp(identity?.model, found.asset.product_model ?? found.asset.product_name) : 'none';
   const wrongAsset = !!found && found.matched_by === 'MANUAL' && !found.offline && serialCheck === 'bad';
   const canOverride = user.role === 'SUPERVISOR' || user.role === 'ADMIN';
+  const vendor = user.role === 'VENDOR'; // QC only on Get It Rent laptops found by their own serial
 
   const start = async () => {
     if (!found) return;
@@ -130,7 +131,7 @@ export function AssetScanPage({ master, user, setStatus, onSessionStarted }: Pro
               </div>
               <div style={{ textAlign: 'right' }}>
                 <button className="btn success big" disabled={busy || !category || !qcType} onClick={start}>{busy ? 'Starting…' : 'Start QC ▸'}</button>
-                <div><button className="link" onClick={() => { setManualMode(true); setOverride(null); }}>Not this asset?</button></div>
+                {!vendor && <div><button className="link" onClick={() => { setManualMode(true); setOverride(null); }}>Not this asset?</button></div>}
               </div>
             </div>
           )}
@@ -214,6 +215,9 @@ export function AssetScanPage({ master, user, setStatus, onSessionStarted }: Pro
               )}
             </div>
           )}
+          {vendor ? (
+            <div className="alert warn">This laptop was not found as a Get It Rent asset. Vendor accounts can run QC only on Get It Rent laptops, and the laptop is found automatically by its serial number. Ask Get It Rent if this is a Get It Rent laptop.</div>
+          ) : <>
           <form className="scanbox" onSubmit={manualLookup}>
             <div className="muted">Scan the asset label</div>
             <input ref={scanRef} value={manualCode} onChange={(e) => setManualCode(e.target.value)} placeholder="Scan or type asset code" />
@@ -230,6 +234,7 @@ export function AssetScanPage({ master, user, setStatus, onSessionStarted }: Pro
                 if (r.ok) onSessionStarted(r.data.session.session_uuid); else setError(r.error);
               }} />
           )}
+          </>}
         </section>
       )}
 

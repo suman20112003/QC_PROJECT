@@ -11,7 +11,7 @@ export function SettingsPage({ user, version, queue, onQueue, onLogout }: Props)
   const [conn, setConn] = useState<{ ok: boolean; text: string } | null>(null);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const isAdmin = user.role === 'ADMIN';
-  const isSup = user.role !== 'TECHNICIAN';
+  const isSup = user.role === 'SUPERVISOR' || user.role === 'ADMIN';
 
   useEffect(() => { void qc.getSettings().then((x) => { setS(x); setUrl(x.serverUrl); }); }, []);
   const test = async () => {
