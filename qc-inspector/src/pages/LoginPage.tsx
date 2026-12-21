@@ -151,7 +151,7 @@ function QrLogin({ version, onLogin, onBack }: { version: string; onLogin: (u: U
           </div>
           <div className="login-right" style={{ alignItems: 'center', textAlign: 'center' }}>
             <h2>Sign in with the GIR One app</h2>
-            <div className="muted">On your phone: GIR One → Me → <b>Log in to web (scan QR)</b>, scan this code, then tap <b>Approve</b>.</div>
+            <div className="muted">On your phone: GIR One → Me → <b>Log in to QC Inspector (scan QR)</b>, scan this code, then tap <b>Approve</b>.</div>
             <div style={{ position: 'relative', width: 220, height: 220, margin: '8px auto', background: '#fff', borderRadius: 10, border: '1px solid #d6dde8' }}>
               {image && <img src={image} alt="QR code" style={{ width: '100%', height: '100%', opacity: over ? 0.15 : 1 }} />}
               {state === 'loading' && <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}>Loading…</div>}
