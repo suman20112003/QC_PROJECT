@@ -2,7 +2,7 @@
 // PDFs are rendered from HTML in a hidden, script-free window (Chromium's printToPDF),
 // which gives the same look as the app and needs no font files.
 import { BrowserWindow, app } from 'electron';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import QRCode from 'qrcode';
 import ExcelJS from 'exceljs';
@@ -48,10 +48,19 @@ const fmtDate = (s: string | null | undefined) => {
 export const sessionNo = (id: number | string | null | undefined, started?: string) =>
   id ? `QC-${(started ?? '').slice(0, 4) || new Date().getFullYear()}-${String(id).padStart(5, '0')}` : 'QC-(not synced yet)';
 
+/** Load report HTML from a temp file (data: URLs get cut off at ~2 MB and break the layout). */
+export async function loadReportHtml(w: BrowserWindow, html: string): Promise<void> {
+  const dir = join(app.getPath('temp'), 'qc-inspector-print');
+  mkdirSync(dir, { recursive: true });
+  const f = join(dir, `r-${Date.now()}-${Math.random().toString(36).slice(2)}.html`);
+  writeFileSync(f, html, 'utf8');
+  try { await w.loadFile(f); } finally { setTimeout(() => { try { rmSync(f); } catch { /* ignore */ } }, 60_000); }
+}
+
 async function htmlToPdf(html: string, pageSize: Electron.PrintToPDFOptions['pageSize'], landscape = false): Promise<Buffer> {
   const w = new BrowserWindow({ show: false, webPreferences: { partition: 'qc-reports', javascript: false, sandbox: true, contextIsolation: true } });
   try {
-    await w.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+    await loadReportHtml(w, html);
     return await w.webContents.printToPDF({ pageSize, landscape, printBackground: true, margins: { marginType: 'none' } });
   } finally {
     w.destroy();

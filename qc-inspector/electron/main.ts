@@ -11,7 +11,7 @@ import { OfflineQueue } from './services/offlineQueue';
 import { OfflineAuth, planKey } from './services/offlineAuth';
 import { LABEL_SIZES, dataDir, loadSettings, savePrinters, saveServerUrl, saveSsdTestMb } from './services/settings';
 import { evalCharging, evalCpu, evalRam, evalSsd, evalWifi, readHealth, runChargeTest, runCpuStress, runDiskSpeed, runMemTest, type Abort, type HealthReport } from './diagnostics/advanced';
-import { LABEL_MM, historyExcel, setReportServer, historyPdf, labelHtml, reportsDir, sessionReportHtml, sessionReportPdf } from './reports/reports';
+import { LABEL_MM, loadReportHtml, historyExcel, setReportServer, historyPdf, labelHtml, reportsDir, sessionReportHtml, sessionReportPdf } from './reports/reports';
 import { logger } from './services/logger';
 import { detectIdentity } from './diagnostics/identity';
 import { scanHardware } from './diagnostics/hardware';
@@ -181,7 +181,7 @@ async function uploadAttachment(uuid: string, fileName: string, data: Buffer, me
 async function printHtml(html: string, printer: string | null, pageSize: Electron.WebContentsPrintOptions['pageSize']): Promise<Res<{ path: string }>> {
   const w = new BrowserWindow({ show: false, webPreferences: { partition: 'qc-reports', javascript: false, sandbox: true } });
   try {
-    await w.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+    await loadReportHtml(w, html);
     const known = printer ? (await w.webContents.getPrintersAsync()).some((p) => p.name === printer) : false;
     if (printer && !known) logger.warn(`[print] printer "${printer}" not found, showing the dialog`);
     const res = await new Promise<{ ok: boolean; why: string }>((resolve) =>
