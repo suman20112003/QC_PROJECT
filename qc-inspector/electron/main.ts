@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, nativeImage, powerMonitor, screen, shell, session, type IpcMainInvokeEvent } from 'electron';
 import { powershellSupported, runScript } from './powershell/runner';
-import { copyFileSync, existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { copyFileSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, extname } from 'node:path';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
@@ -11,7 +11,7 @@ import { OfflineQueue } from './services/offlineQueue';
 import { OfflineAuth, planKey } from './services/offlineAuth';
 import { LABEL_SIZES, dataDir, loadSettings, savePrinters, saveServerUrl, saveSsdTestMb } from './services/settings';
 import { evalCharging, evalCpu, evalRam, evalSsd, evalWifi, readHealth, runChargeTest, runCpuStress, runDiskSpeed, runMemTest, type Abort, type HealthReport } from './diagnostics/advanced';
-import { LABEL_MM, loadReportHtml, historyExcel, setReportServer, historyPdf, labelHtml, reportsDir, sessionReportHtml, sessionReportPdf } from './reports/reports';
+import { LABEL_MM, htmlToPdf, historyExcel, setReportServer, historyPdf, labelHtml, reportsDir, sessionReportHtml, sessionReportPdf } from './reports/reports';
 import { logger } from './services/logger';
 import { detectIdentity } from './diagnostics/identity';
 import { scanHardware } from './diagnostics/hardware';
@@ -178,18 +178,25 @@ async function uploadAttachment(uuid: string, fileName: string, data: Buffer, me
  * Print HTML in a hidden, script-free window. With a saved printer that still exists, it prints
  * silently to it; otherwise the Windows print dialog opens.
  */
-async function printHtml(html: string, printer: string | null, pageSize: Electron.WebContentsPrintOptions['pageSize']): Promise<Res<{ path: string }>> {
-  const w = new BrowserWindow({ show: false, webPreferences: { partition: 'qc-reports', javascript: false, sandbox: true } });
+async function printHtml(html: string, printer: string | null, pageSize: Electron.PrintToPDFOptions['pageSize']): Promise<Res<{ path: string }>> {
+  // Print the same PDF that "Save PDF" makes (webContents.print on Windows showed the CSS as text).
   try {
-    await loadReportHtml(w, html);
-    const known = printer ? (await w.webContents.getPrintersAsync()).some((p) => p.name === printer) : false;
-    if (printer && !known) logger.warn(`[print] printer "${printer}" not found, showing the dialog`);
-    const res = await new Promise<{ ok: boolean; why: string }>((resolve) =>
-      w.webContents.print({ silent: known, deviceName: known ? printer! : undefined, printBackground: true, pageSize, margins: { marginType: 'none' } },
-        (ok, why) => resolve({ ok, why })));
-    if (!res.ok && res.why !== 'cancelled') return bad(`Printing failed: ${res.why}`);
+    const pdf = await htmlToPdf(html, pageSize);
+    const file = join(reportsDir(), `print_${Date.now()}.pdf`);
+    writeFileSync(file, pdf);
+    let known = false;
+    if (printer) {
+      try { known = (await win!.webContents.getPrintersAsync()).some((p) => p.name === printer); } catch { /* ignore */ }
+      if (!known) logger.warn(`[print] printer "${printer}" not found`);
+    }
+    if (!known || process.platform !== 'win32') { openFile(file); return { ok: true, data: { path: file } }; }
+    const { print } = await import('pdf-to-printer');
+    await print(file, { printer: printer!, scale: 'noscale' });
     return { ok: true, data: { path: '' } };
-  } finally { w.destroy(); }
+  } catch (e) {
+    logger.error('[print]', e);
+    return bad(`Printing failed: ${(e as Error).message}`);
+  }
 }
 /** Open a created file for the user (not during automated dev tests). */
 const openFile = (p: string) => { if (!app.isPackaged && process.env.QC_USER_DATA) return; void shell.openPath(p); };

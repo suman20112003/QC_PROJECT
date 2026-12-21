@@ -12,6 +12,7 @@ files:
 asarUnpack:
   - dist-electron/powershell/**    # powershell.exe must read the scripts from disk
   - node_modules/better-sqlite3/**
+  - node_modules/pdf-to-printer/**   # SumatraPDF.exe prints the PDFs
 win:
   target:
     - target: nsis

@@ -1,7 +1,7 @@
 {
   "name": "qc-inspector",
   "productName": "QC Inspector",
-  "version": "0.9.6",
+  "version": "0.9.7",
   "description": "Hardware quality control for laptops and desktops",
   "author": "Get It Rent",
   "main": "dist-electron/main.js",
@@ -22,6 +22,7 @@
     "better-sqlite3": "^11.8.1",
     "electron-log": "^5.2.4",
     "exceljs": "^4.4.0",
+    "pdf-to-printer": "^5.8.1",
     "qrcode": "^1.5.4",
     "zod": "^3.24.1"
   },

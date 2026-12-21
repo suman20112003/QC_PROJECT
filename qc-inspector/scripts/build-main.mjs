@@ -7,7 +7,7 @@ const common = {
   platform: 'node',
   target: 'node20',
   sourcemap: true,
-  external: ['electron', 'better-sqlite3'],
+  external: ['electron', 'better-sqlite3', 'pdf-to-printer'],
   logLevel: 'info',
   loader: { '.ps1': 'text' }, // the approved scripts are built into main.js
 };

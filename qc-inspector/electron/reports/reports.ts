@@ -57,11 +57,13 @@ export async function loadReportHtml(w: BrowserWindow, html: string): Promise<vo
   try { await w.loadFile(f); } finally { setTimeout(() => { try { rmSync(f); } catch { /* ignore */ } }, 60_000); }
 }
 
-async function htmlToPdf(html: string, pageSize: Electron.PrintToPDFOptions['pageSize'], landscape = false): Promise<Buffer> {
+export async function htmlToPdf(html: string, pageSize: Electron.PrintToPDFOptions['pageSize'], landscape = false): Promise<Buffer> {
   const w = new BrowserWindow({ show: false, webPreferences: { partition: 'qc-reports', javascript: false, sandbox: true, contextIsolation: true } });
   try {
     await loadReportHtml(w, html);
-    return await w.webContents.printToPDF({ pageSize, landscape, printBackground: true, margins: { marginType: 'none' } });
+    // Callers give label sizes in microns; printToPDF wants inches.
+    const size = typeof pageSize === 'object' && pageSize.width > 100 ? { width: pageSize.width / 25400, height: pageSize.height / 25400 } : pageSize;
+    return await w.webContents.printToPDF({ pageSize: size, landscape, printBackground: true, margins: { marginType: 'none' } });
   } finally {
     w.destroy();
   }
