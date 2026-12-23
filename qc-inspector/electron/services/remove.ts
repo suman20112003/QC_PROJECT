@@ -32,6 +32,18 @@ function looksLikeAppFolder(dir: string): boolean {
   return existsSync(join(dir, basename(process.execPath))) && existsSync(join(dir, 'resources', 'app.asar'));
 }
 
+/** QC Inspector zips the user downloaded (Downloads folder, and the folder the app was unzipped into). */
+function downloadedZips(): string[] {
+  const places = new Set<string>();
+  try { places.add(app.getPath('downloads')); } catch { /* ignore */ }
+  if (app.isPackaged) { const d = dirname(process.execPath); places.add(dirname(d)); places.add(dirname(dirname(d))); }
+  const out: string[] = [];
+  for (const dir of places) {
+    try { for (const f of readdirSync(dir)) if (/^QC[- ]Inspector.*\.zip$/i.test(f)) out.push(join(dir, f)); } catch { /* ignore */ }
+  }
+  return out;
+}
+
 const q = (p: string) => `"${p.replace(/"/g, '')}"`;
 
 /**
@@ -65,10 +77,18 @@ export function finishAndRemove(paths: { dataDir: string; reportsDir: string }):
     if (un) lines.push(`start "" /wait ${q(join(dir, un))} /S`);
   }
   for (const f of folders) del(`if exist ${q(f)} rmdir /s /q ${q(f)}`);
+  // the downloaded zip(s): QC-Inspector.zip, "QC-Inspector (1).zip" ... in Downloads and next to the app folder
+  for (const z of downloadedZips()) del(`if exist ${q(z)} del /f /q ${q(z)}`);
   if (kind === 'single-file') del(`if exist ${q(process.env.PORTABLE_EXECUTABLE_FILE!)} del /f /q ${q(process.env.PORTABLE_EXECUTABLE_FILE!)}`);
   if (kind === 'usb-folder') {
     const dir = dirname(process.execPath);
-    if (looksLikeAppFolder(dir)) { lines.push(`cd /d ${q(tmpdir())}`); del(`if exist ${q(dir)} rmdir /s /q ${q(dir)}`); }
+    if (looksLikeAppFolder(dir)) {
+      lines.push(`cd /d ${q(tmpdir())}`);
+      del(`if exist ${q(dir)} rmdir /s /q ${q(dir)}`);
+      // "Extract All" makes Downloads\QC-Inspector\QC Inspector: remove that outer folder too, only if now empty
+      const parent = dirname(dir);
+      if (/^QC-Inspector/i.test(basename(parent))) lines.push(`rmdir ${q(parent)} 2>nul`);
+    }
   }
   lines.push('(goto) 2>nul & del "%~f0"');
 
