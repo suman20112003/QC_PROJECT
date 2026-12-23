@@ -411,7 +411,7 @@ function registerIpc() {
         let e: Evaluation | null = null;
         try {
           if (code === 'CPU') {
-            const secs = Math.min(1800, Math.max(10, Number(th.stress_seconds) || 60));
+            const secs = Math.min(1800, Math.max(10, Number(th.stress_seconds) || 45));
             const r = await runCpuStress(secs, prog, abort);
             if (!r.aborted) e = evalCpu(r, th, report.cpu?.[0]?.name ?? null);
           } else if (code === 'RAM') {

@@ -256,11 +256,17 @@ function DiagnosticsStep({ data, byCode, uuid, report, submitted, autoStart, onS
   const runGpu = useCallback(async () => {
     if (!inPlan.has('GPU')) return;
     setGpu({ progress: 0, text: 'Rendering…', running: true });
-    const r = await runGpuTest(6, (f) => setGpu({ progress: f, text: 'Rendering…', running: true }));
+    const minFps = Number(data.plan.find((p) => p.code === 'GPU')?.thresholds?.min_fps ?? 10);
+    const r = await runGpuTest(6, minFps, (f) => setGpu({ progress: f, text: 'Rendering…', running: true }));
     const name = report?.gpu?.[0]?.name ?? r.renderer;
-    const detected = `${name} · ${r.fps} fps${r.software ? ' · software rendering (driver missing?)' : ''}${r.error ? ` · ${r.error}` : ''}`;
+    // Windows device status of the graphics adapter (driver error codes) must also be OK
+    const badDevice = (report?.gpu ?? []).find((g) => g.status && g.status !== 'OK');
+    const checks = `drawing ${r.drawOk ? 'OK' : 'FAIL'} · memory ${r.memoryOk ? 'OK' : 'FAIL'} · ${r.fps} fps`;
+    const detected = `${name} · ${checks}${badDevice ? ` · device status ${badDevice.status}` : ''}${r.error ? ` · ${r.error}` : ''}`;
+    const ok = r.ok && !badDevice;
     setGpu({ progress: 1, text: detected, running: false });
-    await save('GPU', { status: r.ok ? 'PASS' : 'FAIL', detected_value: detected.slice(0, 255), expected_value: '>= 20 fps, hardware driver', result: { source: 'auto', data: r } });
+    await save('GPU', { status: ok ? 'PASS' : 'FAIL', detected_value: detected.slice(0, 255),
+      expected_value: `hardware driver, drawing + memory OK, >= ${minFps} fps`, result: { source: 'auto', data: { ...r, device_status: badDevice?.status ?? 'OK' } } });
   }, [inPlan, report, save]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const start = useCallback(async () => {
@@ -277,7 +283,7 @@ function DiagnosticsStep({ data, byCode, uuid, report, submitted, autoStart, onS
   useEffect(() => { if (autoStart && !submitted) { onStarted(); void start(); } }, [autoStart]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const LABEL: Record<string, string> = {
-    CPU: `CPU stress (${Number(data.plan.find((p) => p.code === 'CPU')?.thresholds?.stress_seconds ?? 60)} s)`,
+    CPU: `CPU stress (${Number(data.plan.find((p) => p.code === 'CPU')?.thresholds?.stress_seconds ?? 45)} s)`,
     SSD: 'SSD SMART + read/write', WIFI: 'Wi-Fi connectivity', GPU: 'GPU rendering', RAM: 'RAM size + memory test', BATTERY: 'Battery health', CHARGING: 'Battery charging', DRIVERS: 'Drivers', LAN: 'LAN',
   };
   const order = ['CPU', 'RAM', 'SSD', 'BATTERY', 'CHARGING', 'GPU', 'WIFI', 'LAN', 'DRIVERS'].filter((c) => inPlan.has(c));
