@@ -165,6 +165,7 @@ table.t td.c, table.t th.c { text-align: center; }
 .kb .key.on { background: #c9f0d6; border-color: #63c58a; color: #0b5d32; }
 .kb .key.bad { background: var(--red-soft); border-color: #f4b8b2; color: var(--red-text); }
 .kb .key.na { background: #f1f4f8; color: #9aa6b6; border-style: dashed; }
+.kb .key.opt { background: #fff; border-style: dashed; color: #5f6b7a; }
 .kb .key.last { outline: 2px solid var(--blue); }
 .legend { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; }
 .legend .sw { border-radius: 10px; padding: 1px 10px; font-weight: 600; font-size: 12px; }

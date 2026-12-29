@@ -19,6 +19,11 @@ const LAYOUT: K[][] = [
 // Fn never reaches Windows, so it cannot be tested from software.
 const NOT_TESTABLE = new Set(['Fn']);
 const ALL_KEYS = LAYOUT.flat().map((k) => k[0]).filter((c) => !NOT_TESTABLE.has(c));
+// Keys many laptops do not have (no right Ctrl / right Alt, Delete or ` elsewhere, Copilot key instead of Win...).
+// Not needed for PASS: pressed = green; not pressed = saved as "not on this keyboard".
+const OPTIONAL = new Set(['ControlRight', 'AltRight', 'MetaLeft', 'Delete', 'Backquote']);
+// Same key, other code on some keyboards
+const ALIAS: Record<string, string> = { NumpadEnter: 'Enter', MetaRight: 'MetaLeft', OSLeft: 'MetaLeft', OSRight: 'MetaLeft', IntlYen: 'Backslash' };
 const label = (c: string) => LAYOUT.flat().find((k) => k[0] === c)?.[1] ?? c;
 // Keys some laptops put on the F-row (or as extra keys). They prove the key works but are not F1-F12.
 const SPECIAL_RE = /^(Audio|Media|Brightness|Launch|Browser|Mic|Lang|Zoom|Power|Sleep|WakeUp|Eject|Help|Print|Select|Open|Find|Again|Undo|Copy|Paste|Cut|Props|ContextMenu|PrintScreen|ScrollLock|Pause|Insert|Home|End|PageUp|PageDown|NumLock|Numpad|F1[3-9]|F2[0-4])/;
@@ -37,7 +42,7 @@ export function KeyboardTest({ result, save, disabled }: { result?: ResultRow; s
 
   const onKey = (e: ReactKeyboardEvent) => {
     e.preventDefault(); // Tab, Space, F-keys etc. must not act on the app while testing
-    const code = e.code === 'MetaRight' ? 'MetaLeft' : e.code;
+    const code = ALIAS[e.code] ?? e.code;
     // Fn lock on: the F-row sends volume/brightness/media keys instead of F1-F12.
     if (/^(Audio|Media|Brightness|Launch|BrowserHome|Browser)/.test(code) || /^(Audio|Media|Brightness|Launch)/.test(e.key)) setFnLock(true);
     const sp = SPECIAL_RE.test(code) ? code : SPECIAL_RE.test(e.key) ? e.key : (!code || code === 'Unidentified') && e.key && e.key !== 'Unidentified' && e.key.length > 1 ? e.key : null;
@@ -52,21 +57,25 @@ export function KeyboardTest({ result, save, disabled }: { result?: ResultRow; s
     else setBad((b) => new Set(b).add(code));
   };
   const ALL = ALL_KEYS.filter((c) => !absent.has(c));
+  const REQUIRED = ALL.filter((c) => !OPTIONAL.has(c));
 
-  const done = ALL.filter((c) => pressed.has(c)).length;
-  const allPressed = done === ALL.length;
+  const done = REQUIRED.filter((c) => pressed.has(c)).length;
+  const allPressed = done === REQUIRED.length;
+  const optionalPressed = ALL.filter((c) => OPTIONAL.has(c) && pressed.has(c)).length;
   const badLabels = [...bad].map(label);
-  const absentLabels = [...absent].map(label);
 
   const mark = async (status: 'PASS' | 'FAIL') => {
     setBusy(true);
-    const missing = ALL.filter((c) => !pressed.has(c)).map(label);
+    const missing = REQUIRED.filter((c) => !pressed.has(c)).map(label);
+    // optional keys never pressed: this laptop does not have them
+    const notOnKb = [...absent, ...ALL.filter((c) => OPTIONAL.has(c) && !pressed.has(c) && !bad.has(c))];
+    const notOnLabels = notOnKb.map(label);
     await save('KEYBOARD', {
       status,
-      detected_value: (status === 'PASS' ? `${done}/${ALL.length} keys` : `${done}/${ALL.length} keys${badLabels.length ? ` · faulty: ${badLabels.join(' ')}` : ''}${missing.length ? ` · not pressed: ${missing.slice(0, 12).join(' ')}` : ''}`)
-        + (absentLabels.length ? ` · not on this keyboard: ${absentLabels.join(' ')}` : '') + (special.size ? ` · special keys: ${special.size}` : ''),
-      expected_value: 'All keys',
-      result: { pressed: [...pressed], faulty: [...bad], not_on_keyboard: [...absent], special_keys: [...special], not_testable: [...NOT_TESTABLE] },
+      detected_value: (status === 'PASS' ? `${done}/${REQUIRED.length} keys` : `${done}/${REQUIRED.length} keys${badLabels.length ? ` · faulty: ${badLabels.join(' ')}` : ''}${missing.length ? ` · not pressed: ${missing.slice(0, 12).join(' ')}` : ''}`)
+        + (optionalPressed ? ` + ${optionalPressed} extra` : '') + (notOnLabels.length ? ` · not on this keyboard: ${notOnLabels.join(' ')}` : '') + (special.size ? ` · special keys: ${special.size}` : ''),
+      expected_value: 'All main keys',
+      result: { pressed: [...pressed], faulty: [...bad], not_on_keyboard: notOnKb, special_keys: [...special], not_testable: [...NOT_TESTABLE], optional: [...OPTIONAL] },
       remarks: badLabels.length ? `Faulty keys: ${badLabels.join(', ')}` : undefined,
     });
     setBusy(false);
@@ -76,7 +85,7 @@ export function KeyboardTest({ result, save, disabled }: { result?: ResultRow; s
     <section className="card">
       <div className="row between">
         <h3 style={{ margin: 0 }}>Keyboard: press every key {result && <StatusTag status={result.status} />}</h3>
-        <span className="strong">{done} / {ALL.length} keys</span>
+        <span className="strong">{done} / {REQUIRED.length} keys{optionalPressed ? ` + ${optionalPressed} extra` : ''}</span>
       </div>
       <div ref={box} tabIndex={0} className="kb" onKeyDown={onKey} onFocus={() => setActive(true)} onBlur={() => setActive(false)}
         style={{ outline: 'none', marginTop: 10, padding: 8, borderRadius: 8, background: active ? '#f7faff' : '#f8fafc', border: active ? '2px solid #1f6fe5' : '2px dashed #cfd8e3' }}
@@ -84,16 +93,16 @@ export function KeyboardTest({ result, save, disabled }: { result?: ResultRow; s
         {LAYOUT.map((row, i) => (
           <div key={i} className="krow">
             {row.map(([code, label, grow]) => (
-              <div key={code} title={NOT_TESTABLE.has(code) ? 'Cannot be read by Windows: check by hand' : /^F\d+$/.test(code) ? 'Click to confirm (special function works) · right-click: faulty / not on this keyboard' : 'Right-click: faulty, then not on this keyboard'}
+              <div key={code} title={NOT_TESTABLE.has(code) ? 'Cannot be read by Windows: check by hand' : OPTIONAL.has(code) ? 'Optional: many laptops do not have this key. Press it if this laptop has it.' : /^F\d+$/.test(code) ? 'Click to confirm (special function works) · right-click: faulty / not on this keyboard' : 'Right-click: faulty, then not on this keyboard'}
                 onClick={() => { if (/^F\d+$/.test(code) && !NOT_TESTABLE.has(code)) setPressed((p) => new Set(p).add(code)); }}
                 onContextMenu={(e) => { e.preventDefault(); if (!NOT_TESTABLE.has(code)) cycle(code); }}
-                className={`key ${NOT_TESTABLE.has(code) || absent.has(code) ? 'na' : bad.has(code) ? 'bad' : pressed.has(code) ? 'on' : ''} ${last === code ? 'last' : ''}`}
+                className={`key ${NOT_TESTABLE.has(code) || absent.has(code) ? 'na' : bad.has(code) ? 'bad' : pressed.has(code) ? 'on' : OPTIONAL.has(code) ? 'opt' : ''} ${last === code ? 'last' : ''}`}
                 style={{ flex: grow ?? 1 }}>{label}</div>
             ))}
           </div>
         ))}
         {/* Always rendered (only hidden) so the buttons below never move while the box loses focus. */}
-        <div className="muted small" style={{ textAlign: 'center', visibility: active ? 'hidden' : 'visible' }}>Click here, then press every key. Right-click a key once: faulty; twice: not on this keyboard.</div>
+        <div className="muted small" style={{ textAlign: 'center', visibility: active ? 'hidden' : 'visible' }}>Click here, then press every key. Dashed keys are optional (many laptops do not have them). Right-click a key once: faulty; twice: not on this keyboard.</div>
       </div>
       <div className="small muted" style={{ marginTop: 6 }}>
         <b>F1–F12 with special functions</b> (volume, brightness, mute, airplane mode…): press the key. If its function works on screen, <b>click that F-key</b> above to confirm it.
@@ -110,12 +119,13 @@ export function KeyboardTest({ result, save, disabled }: { result?: ResultRow; s
         <span className="legend"><span className="sw" style={{ background: '#c9f0d6', color: '#0b5d32' }}>green</span> pressed</span>
         <span className="legend"><span className="sw" style={{ background: '#eef1f5' }}>white</span> not yet</span>
         <span className="legend"><span className="sw" style={{ background: '#fce8e6', color: '#b3261e' }}>red</span> faulty</span>
+        <span className="legend"><span className="sw" style={{ background: '#fff', border: '1px dashed #9aa6b6', color: '#5f6b7a' }}>dashed</span> optional (press if this laptop has it)</span>
         <span className="legend"><span className="sw" style={{ background: '#f1f4f8', color: '#9aa6b6' }}>grey</span> not on this keyboard</span>
         <span className="spacer" />
         <button className="btn" disabled={disabled} onClick={() => { setPressed(new Set()); setBad(new Set()); setAbsent(new Set()); setSpecial(new Set()); setLast(null); }}>Reset</button>
         <button className="btn danger" disabled={disabled || busy} onClick={() => void mark('FAIL')}>Mark FAIL</button>
         <button className="btn success" disabled={disabled || busy || !allPressed || bad.size > 0} onClick={() => void mark('PASS')}
-          title={allPressed ? '' : 'PASS is enabled only when every key has been pressed'}>Mark PASS</button>
+          title={allPressed ? '' : 'PASS is enabled when every main key has been pressed (dashed keys are optional)'}>Mark PASS</button>
       </div>
     </section>
   );
