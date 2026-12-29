@@ -629,7 +629,7 @@ function registerIpc() {
   handle('logs:export', () => {
     try {
       const src = logger.transports.file.getFile().path;
-      const dest = join(reportsDir(), `qc-inspector-log-${hostname()}-${Date.now()}.log`);
+      const dest = join(reportsDir(), `verisquire-log-${hostname()}-${Date.now()}.log`);
       copyFileSync(src, dest);
       if (app.isPackaged || !process.env.QC_USER_DATA) shell.showItemInFolder(dest);
       return { ok: true, data: { path: dest } };
@@ -800,7 +800,7 @@ function stripOk<T extends { ok?: unknown }>(d: T): Omit<T, 'ok'> {
 // ------------------------------------------------------------------ start
 
 app.whenReady().then(() => {
-  logger.info(`QC Inspector ${app.getVersion()} starting; data dir ${dataDir()}; server ${settings.serverUrl}`);
+  logger.info(`VeriSquire ${app.getVersion()} starting; data dir ${dataDir()}; server ${settings.serverUrl}`);
   // Lid test: closing the lid puts Windows to sleep; opening it wakes it up.
   for (const ev of ['suspend', 'resume', 'lock-screen', 'unlock-screen'] as const) powerMonitor.on(ev as 'suspend', () => send('power:event', { type: ev, at: Date.now() }));
   for (const ev of ['display-added', 'display-removed', 'display-metrics-changed'] as const) screen.on(ev as 'display-added', () => send('displays:changed', displayList()));

@@ -1,4 +1,4 @@
-// Clean-up after QC work, and "Finish and remove": deletes everything QC Inspector left on this PC,
+// Clean-up after QC work, and "Finish and remove": deletes everything VeriSquire left on this PC,
 // then the app itself (USB folder, single-file exe, or installed copy via its uninstaller).
 import { app } from 'electron';
 import { spawn } from 'node:child_process';
@@ -7,11 +7,14 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { logger } from './logger';
 
-const PRINT_TMP = () => join(app.getPath('temp'), 'qc-inspector-print');
+const PRINT_TMP = () => join(app.getPath('temp'), 'verisquire-print');
+const OLD_PRINT_TMP = () => join(app.getPath('temp'), 'qc-inspector-print');
+/** AppData folder of the app's older name (QC Inspector). */
+const OLD_USER_DATA = () => join(app.getPath('appData'), 'QC Inspector');
 
 /** Light clean-up on log out and on close: temporary print files only (saved reports stay). */
 export function cleanTemp(reportsDir: string): void {
-  try { rmSync(PRINT_TMP(), { recursive: true, force: true }); } catch { /* ignore */ }
+  for (const d of [PRINT_TMP(), OLD_PRINT_TMP()]) { try { rmSync(d, { recursive: true, force: true }); } catch { /* ignore */ } }
   try {
     for (const f of readdirSync(reportsDir)) if (/^print_\d+\.pdf$/.test(f)) rmSync(join(reportsDir, f), { force: true });
   } catch { /* ignore */ }
@@ -32,14 +35,14 @@ function looksLikeAppFolder(dir: string): boolean {
   return existsSync(join(dir, basename(process.execPath))) && existsSync(join(dir, 'resources', 'app.asar'));
 }
 
-/** QC Inspector zips the user downloaded (Downloads folder, and the folder the app was unzipped into). */
+/** VeriSquire (or older QC Inspector) zips the user downloaded (Downloads folder, and the folder the app was unzipped into). */
 function downloadedZips(): string[] {
   const places = new Set<string>();
   try { places.add(app.getPath('downloads')); } catch { /* ignore */ }
   if (app.isPackaged) { const d = dirname(process.execPath); places.add(dirname(d)); places.add(dirname(dirname(d))); }
   const out: string[] = [];
   for (const dir of places) {
-    try { for (const f of readdirSync(dir)) if (/^QC[- ]Inspector.*\.zip$/i.test(f)) out.push(join(dir, f)); } catch { /* ignore */ }
+    try { for (const f of readdirSync(dir)) if (/^(VeriSquire|QC[- ]Inspector).*\.zip$/i.test(f)) out.push(join(dir, f)); } catch { /* ignore */ }
   }
   return out;
 }
@@ -52,7 +55,7 @@ const q = (p: string) => `"${p.replace(/"/g, '')}"`;
  */
 export function finishAndRemove(paths: { dataDir: string; reportsDir: string }): void {
   const kind = installKind();
-  const folders = [paths.dataDir, paths.reportsDir, PRINT_TMP(), app.getPath('userData'), app.getPath('logs')];
+  const folders = [paths.dataDir, paths.reportsDir, PRINT_TMP(), app.getPath('userData'), app.getPath('logs'), OLD_PRINT_TMP(), OLD_USER_DATA()];
   logger.info(`[remove] finish and remove (${kind})`);
 
   if (process.platform !== 'win32' || kind === 'dev') {
@@ -77,7 +80,7 @@ export function finishAndRemove(paths: { dataDir: string; reportsDir: string }):
     if (un) lines.push(`start "" /wait ${q(join(dir, un))} /S`);
   }
   for (const f of folders) del(`if exist ${q(f)} rmdir /s /q ${q(f)}`);
-  // the downloaded zip(s): QC-Inspector.zip, "QC-Inspector (1).zip" ... in Downloads and next to the app folder
+  // the downloaded zip(s): VeriSquire.zip, "VeriSquire (1).zip" ... in Downloads and next to the app folder
   for (const z of downloadedZips()) del(`if exist ${q(z)} del /f /q ${q(z)}`);
   if (kind === 'single-file') del(`if exist ${q(process.env.PORTABLE_EXECUTABLE_FILE!)} del /f /q ${q(process.env.PORTABLE_EXECUTABLE_FILE!)}`);
   if (kind === 'usb-folder') {
@@ -85,9 +88,9 @@ export function finishAndRemove(paths: { dataDir: string; reportsDir: string }):
     if (looksLikeAppFolder(dir)) {
       lines.push(`cd /d ${q(tmpdir())}`);
       del(`if exist ${q(dir)} rmdir /s /q ${q(dir)}`);
-      // "Extract All" makes Downloads\QC-Inspector\QC Inspector: remove that outer folder too, only if now empty
+      // "Extract All" makes Downloads\VeriSquire\VeriSquire: remove that outer folder too, only if now empty
       const parent = dirname(dir);
-      if (/^QC-Inspector/i.test(basename(parent))) lines.push(`rmdir ${q(parent)} 2>nul`);
+      if (/^(VeriSquire|QC-Inspector)/i.test(basename(parent))) lines.push(`rmdir ${q(parent)} 2>nul`);
     }
   }
   lines.push('(goto) 2>nul & del "%~f0"');

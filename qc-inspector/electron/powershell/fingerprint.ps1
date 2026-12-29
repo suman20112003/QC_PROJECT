@@ -26,7 +26,7 @@ public static class QcFinger {
     int hr = WinBioOpenSession(8, 1, 0, IntPtr.Zero, IntPtr.Zero, new IntPtr(1), out session);
     if (hr != 0) return "open:" + ((uint)hr).ToString("X8");
     var form = new Form();
-    form.Text = "QC Inspector - fingerprint check";
+    form.Text = "VeriSquire - fingerprint check";
     form.Width = 440; form.Height = 170;
     form.StartPosition = FormStartPosition.CenterScreen;
     form.TopMost = true; form.FormBorderStyle = FormBorderStyle.FixedDialog;

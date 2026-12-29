@@ -50,7 +50,7 @@ export const sessionNo = (id: number | string | null | undefined, started?: stri
 
 /** Load report HTML from a temp file (data: URLs get cut off at ~2 MB and break the layout). */
 export async function loadReportHtml(w: BrowserWindow, html: string): Promise<void> {
-  const dir = join(app.getPath('temp'), 'qc-inspector-print');
+  const dir = join(app.getPath('temp'), 'verisquire-print');
   mkdirSync(dir, { recursive: true });
   const f = join(dir, `r-${Date.now()}-${Math.random().toString(36).slice(2)}.html`);
   writeFileSync(f, html, 'utf8');

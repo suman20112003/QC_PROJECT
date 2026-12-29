@@ -138,15 +138,15 @@ function PrinterCard({ s, onSaved, onError }: { s: Settings; onSaved: (s: Settin
   );
 }
 
-/** Remove everything QC Inspector left on this PC (reports, logs, cache, saved login) and the app itself. */
+/** Remove everything VeriSquire left on this PC (reports, logs, cache, saved login) and the app itself. */
 function FinishAndRemove({ pending }: { pending: number }) {
   const [kind, setKind] = useState<string>('');
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => { void qc.removeInfo().then((r) => { if (r.ok) setKind(r.data.kind); }); }, []);
-  const what = kind === 'installed' ? 'uninstalls QC Inspector' : kind === 'usb-folder' ? 'deletes the QC Inspector folder' : kind === 'single-file' ? 'deletes the QC Inspector .exe' : 'deletes the local data';
+  const what = kind === 'installed' ? 'uninstalls VeriSquire' : kind === 'usb-folder' ? 'deletes the VeriSquire folder' : kind === 'single-file' ? 'deletes the VeriSquire .exe' : 'deletes the local data';
   const go = async () => {
-    if (!window.confirm(`Finish and remove?\n\nThis logs you out, deletes all QC Inspector files on this PC (reports, logs, saved login, the downloaded QC-Inspector.zip) and ${what}. The QC results already in the ERP are kept.`)) return;
+    if (!window.confirm(`Finish and remove?\n\nThis logs you out, deletes all VeriSquire files on this PC (reports, logs, saved login, the downloaded VeriSquire.zip) and ${what}. The QC results already in the ERP are kept.`)) return;
     setBusy(true); setErr(null);
     const r = await qc.finishAndRemove();
     if (!r.ok) { setBusy(false); setErr(r.error); }
@@ -154,7 +154,7 @@ function FinishAndRemove({ pending }: { pending: number }) {
   return (
     <section className="card">
       <h3>Finish and remove</h3>
-      <p>When QC work on this PC is done: logs out, deletes everything QC Inspector saved here, the downloaded zip, and {what}. Results in the ERP are kept.</p>
+      <p>When QC work on this PC is done: logs out, deletes everything VeriSquire saved here, the downloaded zip, and {what}. Results in the ERP are kept.</p>
       {pending > 0 && <div className="alert warn">{pending} result(s) still need to be sent to the ERP. Press Sync now first.</div>}
       {err && <div className="alert error">{err}</div>}
       <button className="btn danger" disabled={busy || pending > 0} onClick={() => void go()}>{busy ? 'Removing…' : 'Finish and remove'}</button>

@@ -14,19 +14,25 @@ export const DEFAULT_SERVER_URL = 'https://erp.getitrent.com/api/qc/index.php';
  */
 export function dataDir(): string {
   const dir = process.env.PORTABLE_EXECUTABLE_DIR
-    ? join(process.env.PORTABLE_EXECUTABLE_DIR, 'qc-inspector-data')
+    ? dataFolderIn(process.env.PORTABLE_EXECUTABLE_DIR)
     : folderNextToExe() ?? app.getPath('userData');
   mkdirSync(dir, { recursive: true });
   return dir;
 }
 
 /**
- * Zip / USB build: if a "qc-inspector-data" folder sits next to the .exe, keep everything there,
+ * Zip / USB build: if a "verisquire-data" (or older "qc-inspector-data") folder sits next to the .exe, keep everything there,
  * so the offline login, test list and unsent results travel with the folder to a laptop with no internet.
  */
+/** "verisquire-data", or the older "qc-inspector-data" if that one is already there (keeps old offline data). */
+function dataFolderIn(base: string): string {
+  const old = join(base, 'qc-inspector-data');
+  return existsSync(old) ? old : join(base, 'verisquire-data');
+}
+
 function folderNextToExe(): string | null {
   if (!app.isPackaged) return null;
-  const dir = join(dirname(process.execPath), 'qc-inspector-data');
+  const dir = dataFolderIn(dirname(process.execPath));
   try {
     if (!existsSync(dir)) return null;
     accessSync(dir, constants.W_OK);

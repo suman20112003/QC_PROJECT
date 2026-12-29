@@ -1,5 +1,5 @@
 appId: com.getitrent.qcinspector
-productName: QC Inspector
+productName: VeriSquire
 copyright: © 2026 Get It Rent
 afterPack: scripts/after-pack.cjs
 directories:
@@ -28,9 +28,9 @@ nsis:
   oneClick: false
   perMachine: true
   allowToChangeInstallationDirectory: true
-  artifactName: QC-Inspector-Setup-${version}.${ext}
+  artifactName: VeriSquire-Setup-${version}.${ext}
   installerIcon: build/icon.ico
   uninstallerIcon: build/icon.ico
   shortcutName: VeriSquire
 portable:
-  artifactName: QC-Inspector-Portable-${version}.${ext}
+  artifactName: VeriSquire-Portable-${version}.${ext}

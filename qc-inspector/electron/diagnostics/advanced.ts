@@ -141,7 +141,7 @@ export async function runDiskSpeed(sizeMb: number, onProgress: Progress, abort: 
 }
 
 async function diskSpeed(sizeMb: number, onProgress: Progress, abort: Abort, direct: number): Promise<DiskSpeedResult> {
-  const path = join(tmpdir(), `qc-inspector-speed-${process.pid}.bin`);
+  const path = join(tmpdir(), `verisquire-speed-${process.pid}.bin`);
   const chunk = 4 * 1024 * 1024;
   const total = sizeMb * 1024 * 1024;
   const buf = Buffer.allocUnsafeSlow(chunk);

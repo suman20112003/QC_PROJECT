@@ -1,5 +1,5 @@
 // electron-builder afterPack hook: writes the Get It Rent company details and the app icon
-// into "QC Inspector.exe". Pure JavaScript (resedit), so it also works when building on a Mac,
+// into "VeriSquire.exe". Pure JavaScript (resedit), so it also works when building on a Mac,
 // where electron-builder's own rcedit step is switched off (signAndEditExecutable: false).
 const fs = require('fs');
 const path = require('path');
@@ -37,7 +37,7 @@ exports.default = async function afterPack(context) {
     ProductName: 'VeriSquire',
     LegalCopyright: `© ${new Date().getFullYear()} Get It Rent`,
     OriginalFilename: `${pkg.productFilename}.exe`,
-    InternalName: 'QC Inspector',
+    InternalName: 'VeriSquire',
     FileVersion: version,
     ProductVersion: version,
   });
