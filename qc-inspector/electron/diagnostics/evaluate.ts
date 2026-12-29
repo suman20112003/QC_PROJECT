@@ -143,11 +143,12 @@ const RULES: Record<string, (r: HardwareReport, th: Th, category: string) => Omi
   DRIVERS(r, th) {
     const max = n(th.max_problem_devices) ?? 0;
     // Code 22 = disabled on purpose (e.g. a VPN adapter switched off): not a driver fault.
-    const problems = r.drivers.filter((d) => d.code !== 22);
-    const disabled = r.drivers.length - problems.length;
+    const real = r.drivers.filter((d) => d.code != null && d.code !== 0);
+    const problems = real.filter((d) => d.code !== 22);
+    const disabled = real.length - problems.length;
     const count = problems.length;
     const extra = disabled ? ` · ${disabled} disabled device(s) ignored` : '';
-    const detected = (count === 0 ? 'No problem devices' : `${count} problem device(s): ${problems.slice(0, 3).map((d) => `${d.name} (code ${d.code})`).join(', ')}${count > 3 ? '…' : ''}`) + extra;
+    const detected = (count === 0 ? 'No problem devices' : `${count} problem device(s): ${problems.slice(0, 3).map((d) => `${d.name ?? d.class ?? 'Unknown device'} (code ${d.code})`).join(', ')}${count > 3 ? '…' : ''}`) + extra;
     return ev(count <= max ? 'PASS' : 'FAIL', detected, `<= ${max} problem devices`, { devices: r.drivers });
   },
 

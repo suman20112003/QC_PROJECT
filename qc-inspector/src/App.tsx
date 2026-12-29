@@ -83,8 +83,8 @@ export function App() {
   return (
     <div className="frame">
       <div className="titlebar">
-        <img src="./logo.png" alt="" style={{ height: 22, borderRadius: 3, marginRight: 8 }} />
-        <span className="title">QC Inspector · {title}</span>
+        <img src="./verisquire-icon.png" alt="" style={{ height: 22, borderRadius: 3, marginRight: 8 }} />
+        <span className="title">VeriSquire · {title}</span>
         {user.offline && <span className="offline-pill">Offline mode</span>}
         <span className="user">{user.name} ({ROLE[user.role]})</span>
       </div>

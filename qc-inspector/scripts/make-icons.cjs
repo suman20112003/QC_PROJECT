@@ -5,7 +5,10 @@ const fs = require('fs'); const path = require('path');
 const dir = path.join(__dirname, '..', 'build');
 app.disableHardwareAcceleration();
 app.whenReady().then(async () => {
-  const svg = fs.readFileSync(path.join(dir, 'icon.svg'), 'utf8');
+  const src = path.join(dir, 'icon-src.png');
+  const svg = fs.existsSync(src)
+    ? `<img src="data:image/png;base64,${fs.readFileSync(src).toString('base64')}" style="width:512px;height:512px;display:block">`
+    : fs.readFileSync(path.join(dir, 'icon.svg'), 'utf8');
   const pngs = {};
   const w = new BrowserWindow({ width: 512, height: 512, show: false, frame: false, transparent: true, useContentSize: true, webPreferences: { offscreen: true } });
   const tmp = path.join(app.getPath('temp'), 'qc-icon.html');

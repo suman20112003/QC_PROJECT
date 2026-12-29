@@ -33,8 +33,8 @@ exports.default = async function afterPack(context) {
   vi.setProductVersion(a, b, c, 0, 1033);
   vi.setStringValues({ lang: 1033, codepage: 1200 }, {
     CompanyName: 'Get It Rent',
-    FileDescription: 'QC Inspector by Get It Rent',
-    ProductName: 'QC Inspector',
+    FileDescription: 'VeriSquire by Get It Rent',
+    ProductName: 'VeriSquire',
     LegalCopyright: `© ${new Date().getFullYear()} Get It Rent`,
     OriginalFilename: `${pkg.productFilename}.exe`,
     InternalName: 'QC Inspector',

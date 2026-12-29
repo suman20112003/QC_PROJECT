@@ -66,7 +66,7 @@ function createWindow() {
     height: 820,
     minWidth: 1024,
     minHeight: 700,
-    title: 'QC Inspector',
+    title: 'VeriSquire',
     backgroundColor: '#f4f6f9',
     show: false,
     webPreferences: {
@@ -604,7 +604,7 @@ function registerIpc() {
   handle('printer:test', async (which: unknown) => {
     const printer = which === 'report' ? settings.reportPrinter : settings.labelPrinter;
     const [w, h] = LABEL_MM[settings.labelSize];
-    const html = `<!doctype html><html><body style="font-family:Arial;margin:2mm"><b>${settings.company}</b><br>QC Inspector test print<br>${new Date().toLocaleString('en-GB')}</body></html>`;
+    const html = `<!doctype html><html><body style="font-family:Arial;margin:2mm"><b>${settings.company}</b><br>VeriSquire test print<br>${new Date().toLocaleString('en-GB')}</body></html>`;
     return printHtml(html, printer, which === 'report' ? 'A4' : { width: w * 1000, height: h * 1000 });
   });
   handle('export:excel', async (f: unknown) => {
@@ -831,7 +831,7 @@ app.whenReady().then(() => {
     queue = new OfflineQueue(dataDir(), api);
   } catch (e) {
     logger.error('[main] offline queue failed to start', e);
-    dialog.showErrorBox('QC Inspector cannot start',
+    dialog.showErrorBox('VeriSquire cannot start',
       `The local results database could not be opened.\n\n${(e as Error).message}\n\nIf you are a developer: run "npx electron-builder install-app-deps".`);
     app.exit(1);
     return;

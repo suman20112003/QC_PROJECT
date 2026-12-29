@@ -130,7 +130,7 @@ export async function sessionReportHtml(d: SessionDetail, company: string): Prom
   ${s.remarks ? `<p><b>Remarks:</b> ${esc(s.remarks)}</p>` : ''}
   <div class="foot"><span>Tested by: ${esc(s.technician ?? '—')}</span>
   <span>${s.approved_at ? `Approved by: ${esc(s.approver ?? '—')} · ${esc(fmtDate(s.approved_at))}` : s.submitted_at ? 'Awaiting approval' : 'Not submitted'}</span></div>
-  <div class="muted" style="text-align:center;margin-top:10px">${esc(company)} · QC Inspector</div>
+  <div class="muted" style="text-align:center;margin-top:10px">${esc(company)} · VeriSquire</div>
   </body></html>`;
   return html;
 }
@@ -180,7 +180,7 @@ export async function historyPdf(rows: HistoryRow[], title: string): Promise<str
 /** History + daily summary by technician + failure analysis by model, in one workbook. */
 export async function historyExcel(rows: HistoryRow[]): Promise<string> {
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'QC Inspector';
+  wb.creator = 'VeriSquire';
   const head = (ws: ExcelJS.Worksheet) => {
     ws.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
     ws.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F2A4A' } };

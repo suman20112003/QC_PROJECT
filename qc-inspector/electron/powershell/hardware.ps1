@@ -156,7 +156,7 @@ $touch     = Section 'touch' {
 $fingerprint = Section 'fingerprint' { Devices @('Biometric') }
 
 $drivers = Section 'drivers' {
-  @(Get-CimInstance Win32_PnPEntity | Where-Object { $_.ConfigManagerErrorCode -ne 0 } | ForEach-Object {
+  @(Get-CimInstance Win32_PnPEntity | Where-Object { $_.ConfigManagerErrorCode -and $_.ConfigManagerErrorCode -ne 0 } | ForEach-Object {
     [pscustomobject]@{ name = S $(if ($_.Name) { $_.Name } else { $_.DeviceID }); code = [int]$_.ConfigManagerErrorCode; class = S $_.PNPClass }
   })
 }

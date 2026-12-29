@@ -31,6 +31,6 @@ nsis:
   artifactName: QC-Inspector-Setup-${version}.${ext}
   installerIcon: build/icon.ico
   uninstallerIcon: build/icon.ico
-  shortcutName: QC Inspector
+  shortcutName: VeriSquire
 portable:
   artifactName: QC-Inspector-Portable-${version}.${ext}

@@ -53,12 +53,11 @@ export function LoginPage({ version, server, notice, onLogin, onServerChange }: 
   return (
     <div className="login-screen">
       <div className="login-win">
-        <div className="wbar">QC Inspector</div>
+        <div className="wbar">VeriSquire</div>
         <div className="login-body">
           <div className="login-left">
-            <img src="./logo.png" alt="Get It Rent" style={{ width: 170, borderRadius: 8, marginBottom: 16 }} />
-            <h1>QC Inspector</h1>
-            <div className="sub">Hardware Quality Control · Get It Rent</div>
+            <img src="./verisquire.png" alt="VeriSquire · Your Trusted Asset Companion · by Get It Rent" style={{ width: 300, maxWidth: '100%', marginBottom: 12, background: '#fff', borderRadius: 10, padding: '8px 10px' }} />
+            <div className="sub">Hardware QC · by Get It Rent</div>
             <div className="meta">
               {online === null ? 'Checking ERP connection…'
                 : online ? <>Connected to ERP: {host} <span className="dot" /></>
@@ -141,12 +140,11 @@ function QrLogin({ version, onLogin, onBack }: { version: string; onLogin: (u: U
   return (
     <div className="login-screen">
       <div className="login-win">
-        <div className="wbar">QC Inspector</div>
+        <div className="wbar">VeriSquire</div>
         <div className="login-body">
           <div className="login-left">
-            <img src="./logo.png" alt="Get It Rent" style={{ width: 170, borderRadius: 8, marginBottom: 16 }} />
-            <h1>QC Inspector</h1>
-            <div className="sub">Hardware Quality Control · Get It Rent</div>
+            <img src="./verisquire.png" alt="VeriSquire · Your Trusted Asset Companion · by Get It Rent" style={{ width: 300, maxWidth: '100%', marginBottom: 12, background: '#fff', borderRadius: 10, padding: '8px 10px' }} />
+            <div className="sub">Hardware QC · by Get It Rent</div>
             <div className="meta">App version {version}</div>
           </div>
           <div className="login-right" style={{ alignItems: 'center', textAlign: 'center' }}>

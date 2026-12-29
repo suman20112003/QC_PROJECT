@@ -7,8 +7,11 @@ import { logger } from '../services/logger';
 import { cleanId } from './identity';
 
 // PowerShell unrolls 1-item arrays and turns empty arrays into null: accept all three.
+// PowerShell 5.1 sometimes writes a one-item list as {"value":[...],"Count":1}.
+const unwrap = (v: unknown) =>
+  v && typeof v === 'object' && !Array.isArray(v) && 'value' in v && 'Count' in v ? (v as { value: unknown }).value : v;
 const list = <T extends z.ZodTypeAny>(item: T) =>
-  z.union([z.array(item), item, z.null()]).optional().transform((v) => (v == null ? [] : Array.isArray(v) ? v : [v]));
+  z.preprocess(unwrap, z.union([z.array(item), item, z.null()]).optional().transform((v) => (v == null ? [] : Array.isArray(v) ? v : [v])));
 const str = z.string().nullable().optional().transform((v) => (v == null || v === '' ? null : v));
 const num = z.number().nullable().optional().transform((v) => (v == null ? null : v));
 
