@@ -177,6 +177,8 @@ export interface QcBridge {
   /** QR login with the GIR One app: picture of the QR code, then poll until approved. */
   qrLoginStart(): Promise<Res<{ image: string; ttl: number }>>;
   qrLoginPoll(): Promise<Res<{ status: string; user?: User }>>;
+  /** Downloaded by QR: logs in by itself on first start (null if not possible). */
+  autoLogin(): Promise<Res<User | null>>;
   logout(): Promise<void>;
   /** How this copy runs and how many results are still unsent (Finish and remove is blocked while > 0). */
   removeInfo(): Promise<Res<{ kind: 'single-file' | 'usb-folder' | 'installed' | 'dev'; pending: number }>>;

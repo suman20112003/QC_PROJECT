@@ -271,6 +271,20 @@ function registerIpc() {
     } else if (r.data.status === 'expired' || r.data.status === 'denied') qrPending = null;
     return r;
   });
+  // Downloaded by QR as VeriSquire-<key>.exe: log in once with that key (tried only once per run).
+  let claimTried = false;
+  handle('auth:autoLogin', async () => {
+    const file = process.env.PORTABLE_EXECUTABLE_FILE;
+    const m = file ? /VeriSquire-([a-f0-9]{32})/i.exec(basename(file)) : null;
+    if (claimTried || !m) return { ok: true, data: null };
+    claimTried = true;
+    const r = await api.claimDownload(m[1].toLowerCase(), hostname());
+    if (!r.ok) { logger.info(`[auth] download key not used: ${r.error}`); return { ok: true, data: null }; }
+    queue.setOnline(true);
+    void refreshOfflineCache();
+    void queue.flush();
+    return { ok: true, data: r.data };
+  });
   handle('auth:logout', async () => { reconnect = null; cleanTemp(reportsDir()); return api.logout(); });
   // Finish and remove: everything this app left on the PC, then the app itself.
   handle('app:removeInfo', () => ({ ok: true, data: { kind: installKind(), pending: queue.state().pending } }));

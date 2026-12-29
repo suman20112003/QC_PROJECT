@@ -22,6 +22,8 @@ export function LoginPage({ version, server, notice, onLogin, onServerChange }: 
   const passRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => { setServerInput(server); }, [server]);
+  // downloaded with the GIR One QR: signs in by itself the first time
+  useEffect(() => { void qc.autoLogin().then((r) => { if (r.ok && r.data) onLogin(r.data); }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     void qc.testConnection().then((r) => setOnline(r.ok));
     (username ? passRef : userRef).current?.focus();

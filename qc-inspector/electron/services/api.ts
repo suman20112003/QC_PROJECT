@@ -120,6 +120,18 @@ class QcApi {
     return { ok: true, data: { status: 'approved', user: this.user } };
   }
 
+  /** First start of a VeriSquire-<key>.exe downloaded by QR: the key in the file name logs in once. */
+  async claimDownload(key: string, deviceName: string): Promise<Res<User>> {
+    const res = await this.request<unknown>('POST', '/auth/qr/claim', { key, device_name: deviceName, app_version: this.appVersion }, false);
+    if (!res.ok) return res;
+    const parsed = LoginSchema.safeParse(res.data);
+    if (!parsed.success) return { ok: false, error: 'Unexpected answer from server' };
+    this.token = parsed.data.token;
+    this.user = parsed.data.user;
+    logger.info(`[api] logged in by download key as ${this.user.username} (${this.user.role})`);
+    return { ok: true, data: this.user };
+  }
+
   async logout() {
     if (this.token) await this.request('POST', '/auth/logout');
     this.clearAuth();
