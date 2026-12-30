@@ -1,7 +1,7 @@
 {
   "name": "qc-inspector",
   "productName": "VeriSquire",
-  "version": "0.11.1",
+  "version": "0.11.2",
   "description": "Hardware quality control for laptops and desktops",
   "author": "Get It Rent",
   "main": "dist-electron/main.js",

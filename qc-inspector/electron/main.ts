@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, nativeImage, powerMonitor, screen, shell, session, type IpcMainInvokeEvent } from 'electron';
 import { powershellSupported, runScript } from './powershell/runner';
 import { copyFileSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { basename, extname } from 'node:path';
+import { basename, dirname, extname } from 'node:path';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
@@ -193,7 +193,10 @@ async function printHtml(html: string, printer: string | null, pageSize: Electro
     }
     if (!known || process.platform !== 'win32') { openFile(file); return { ok: true, data: { path: file } }; }
     const { print } = await import('pdf-to-printer');
-    await print(file, { printer: printer!, scale: 'noscale' });
+    // pdf-to-printer cannot find its SumatraPDF inside the packaged app by itself: give the unpacked path
+    const sumatra = join(dirname(require.resolve('pdf-to-printer')), 'SumatraPDF-3.4.6-32.exe').replace(/app\.asar([\\/])/, 'app.asar.unpacked$1');
+    logger.info(`[print] ${file} -> ${printer} (${existsSync(sumatra) ? 'SumatraPDF ok' : 'SumatraPDF missing: ' + sumatra})`);
+    await print(file, { printer: printer!, scale: 'fit', ...(existsSync(sumatra) ? { sumatraPdfPath: sumatra } : {}) });
     return { ok: true, data: { path: '' } };
   } catch (e) {
     logger.error('[print]', e);

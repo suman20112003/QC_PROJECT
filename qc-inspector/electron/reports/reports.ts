@@ -9,10 +9,10 @@ import ExcelJS from 'exceljs';
 import type { HistoryRow, LabelSize, PlanItem, ResultRow, SessionDetail } from '../../shared/types';
 
 let logoCache: string | null | undefined;
-/** Get It Rent logo (dist/logo.png, copied from public/ by Vite) as a data URL, or null. */
+/** VeriSquire logo (dist/verisquire.png, copied from public/ by Vite) as a data URL, or null. */
 export function logoDataUrl(): string | null {
   if (logoCache === undefined) {
-    const p = join(app.getAppPath(), 'dist', 'logo.png');
+    const p = join(app.getAppPath(), 'dist', 'verisquire.png');
     logoCache = existsSync(p) ? `data:image/png;base64,${readFileSync(p).toString('base64')}` : null;
   }
   return logoCache;
@@ -118,7 +118,7 @@ export async function sessionReportHtml(d: SessionDetail, company: string): Prom
   h1{font-size:17pt;margin:0;color:#0f2a4a}.muted{color:#5f6b7a;font-size:9pt}.grid td{border:none;padding:3px 6px}
   .final{margin:10px 0;padding:8px;text-align:center;font-weight:800;font-size:14pt;border-radius:6px;background:${finalBg}}
   .foot{display:flex;justify-content:space-between;border-top:1px solid #cfd8e3;margin-top:14px;padding-top:6px}</style></head><body>
-  <div class="top"><div style="display:flex;gap:12px;align-items:center">${logoDataUrl() ? `<img src="${logoDataUrl()}" style="height:44px;border-radius:5px">` : ''}<div><h1>Hardware QC Report</h1><div style="font-weight:700;color:#0f2a4a">${esc(company)}</div>
+  <div class="top"><div style="display:flex;gap:12px;align-items:center">${logoDataUrl() ? `<img src="${logoDataUrl()}" style="height:52px">` : ''}<div><h1>Hardware QC Report</h1><div style="font-weight:700;color:#0f2a4a">${esc(company)}</div>
   <div class="muted">Session ${esc(sessionNo(s.id, s.started_at))} · ${esc(fmtDate(s.submitted_at ?? s.started_at))} · ${esc(s.qc_type.replace('_', ' '))}</div></div></div>
   <img src="${qr}" style="width:70px;height:70px"></div>
   <table class="grid" style="margin-top:8px">
@@ -169,7 +169,7 @@ export async function historyPdf(rows: HistoryRow[], title: string): Promise<str
   const body = rows.map((r) => `<tr><td>${esc(sessionNo(r.id, r.started_at))}</td><td>${esc(r.asset_code)}</td><td>${esc(r.model ?? '')}</td>
     <td>${esc(r.technician)}</td><td>${esc(fmtDate(r.started_at))}</td><td>${TAG(r.status)}</td><td>${esc(r.failed_items ?? '')}</td><td>${esc(r.approver ?? '—')}</td></tr>`).join('');
   const html = `<!doctype html><html><head><meta charset="utf-8"><style>${BASE_CSS}@page{size:A4 landscape;margin:12mm}h1{font-size:15pt;color:#0f2a4a}</style></head><body>
-  <div style="display:flex;gap:12px;align-items:center">${logoDataUrl() ? `<img src="${logoDataUrl()}" style="height:38px;border-radius:5px">` : ''}<h1>${esc(title)}</h1></div><p style="color:#5f6b7a">${rows.length} session(s) · printed ${esc(fmtDate(new Date().toISOString()))}</p>
+  <div style="display:flex;gap:12px;align-items:center">${logoDataUrl() ? `<img src="${logoDataUrl()}" style="height:44px">` : ''}<h1>${esc(title)}</h1></div><p style="color:#5f6b7a">${rows.length} session(s) · printed ${esc(fmtDate(new Date().toISOString()))}</p>
   <table><tr><th>Session</th><th>Asset</th><th>Model</th><th>Technician</th><th>Date</th><th>Result</th><th>Failed items</th><th>Approved</th></tr>${body}</table></body></html>`;
   const pdf = await htmlToPdf(html, 'A4', true);
   const path = join(reportsDir(), `qc_history_${stamp()}.pdf`);
